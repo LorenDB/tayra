@@ -17,6 +17,7 @@ import 'package:tayra/core/auth/sso_redirect_server.dart'
 import 'package:tayra/core/platform/app_platform.dart';
 import 'package:tayra/core/router/app_router.dart';
 import 'package:tayra/core/theme/app_theme.dart';
+import 'package:tayra/core/widgets/aurora.dart';
 import 'package:tayra/core/widgets/logo_widget.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -163,8 +164,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final authState = ref.watch(authStateProvider);
     final textTheme = Theme.of(context).textTheme;
 
-    return Scaffold(
-      backgroundColor: AppTheme.background,
+    final page = Scaffold(
+      backgroundColor: Colors.transparent,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -669,6 +670,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         ),
       ),
     );
+
+    return AuroraBackdrop(color: AppTheme.primary, intensity: 0.8, child: page);
   }
 
   Future<void> _submitPasswordLogin() async {

@@ -10,9 +10,8 @@ import 'dart:math' as math;
 /// - [album] — the album to display.
 /// - [onTap] — called when the card is tapped.
 /// - [width] — fixed card width; `null` means layout-driven (fill parent).
-/// - [showGradientOverlay] — whether to render the bottom gradient overlay on
-///   the cover art (default `true`). Pass `false` for contexts where the
-///   overlay would look out of place (e.g. a plain search result list).
+/// - [showGradientOverlay] — darken the bottom of the cover art (default
+///   `false`). Only worth turning on where something is drawn over the art.
 /// - [showShadow] — cover drop shadow. Prefer `false` in dense scrolling
 ///   grids/carousels (shadows are expensive to composite while scrolling).
 class AlbumCard extends StatelessWidget {
@@ -27,7 +26,7 @@ class AlbumCard extends StatelessWidget {
     required this.album,
     required this.onTap,
     this.width,
-    this.showGradientOverlay = true,
+    this.showGradientOverlay = false,
     this.showShadow = true,
   });
 
@@ -106,7 +105,7 @@ class _AlbumCardBody extends StatelessWidget {
               CoverArtWidget(
                 imageUrl: imageUrl,
                 size: artSize,
-                borderRadius: 10,
+                borderRadius: AppTheme.radiusMedium,
                 shadow:
                     showShadow
                         ? BoxShadow(
@@ -126,8 +125,8 @@ class _AlbumCardBody extends StatelessWidget {
                       height: artSize * 0.4,
                       decoration: BoxDecoration(
                         borderRadius: const BorderRadius.only(
-                          bottomLeft: Radius.circular(10),
-                          bottomRight: Radius.circular(10),
+                          bottomLeft: Radius.circular(AppTheme.radiusMedium),
+                          bottomRight: Radius.circular(AppTheme.radiusMedium),
                         ),
                         gradient: LinearGradient(
                           begin: Alignment.topCenter,
@@ -148,7 +147,7 @@ class _AlbumCardBody extends StatelessWidget {
             album.title,
             style: const TextStyle(
               color: AppTheme.onBackground,
-              fontSize: 13,
+              fontSize: 14,
               fontWeight: FontWeight.w600,
             ),
             maxLines: 1,

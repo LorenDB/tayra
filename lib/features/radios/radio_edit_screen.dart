@@ -631,7 +631,6 @@ class _RadioEditScreenState extends ConsumerState<RadioEditScreen> {
             style: TextStyle(color: AppTheme.onBackgroundMuted, fontSize: 12),
           ),
           value: _isPublic,
-          activeThumbColor: AppTheme.primary,
           onChanged: (v) {
             setState(() {
               _isPublic = v;
@@ -882,7 +881,7 @@ class _FilterCard extends StatelessWidget {
               ),
             ),
             value: draft.exclude,
-            activeThumbColor: AppTheme.error,
+            activeTrackColor: AppTheme.error,
             onChanged: onExcludeChanged,
           ),
           const SizedBox(height: 4),

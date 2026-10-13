@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:tayra/core/analytics/analytics.dart';
 import 'package:tayra/core/platform/app_platform.dart';
 import 'package:tayra/core/theme/app_theme.dart';
+import 'package:tayra/core/widgets/aurora.dart';
 import 'package:tayra/core/widgets/logo_widget.dart';
 import 'package:tayra/features/auth/signup_service.dart';
 
@@ -82,8 +83,8 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
 
-    return Scaffold(
-      backgroundColor: AppTheme.background,
+    final page = Scaffold(
+      backgroundColor: Colors.transparent,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -384,6 +385,8 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
         ),
       ),
     );
+
+    return AuroraBackdrop(color: AppTheme.primary, intensity: 0.8, child: page);
   }
 
   Future<void> _submit() async {

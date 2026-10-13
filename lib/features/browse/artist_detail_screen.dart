@@ -130,14 +130,7 @@ class _ArtistDetailBody extends ConsumerWidget {
           const SliverToBoxAdapter(
             child: Padding(
               padding: EdgeInsets.fromLTRB(16, 24, 16, 12),
-              child: Text(
-                'Albums',
-                style: TextStyle(
-                  color: AppTheme.onBackground,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
+              child: Text('Albums', style: AppTheme.sectionTitle),
             ),
           ),
 
@@ -172,14 +165,7 @@ class _ArtistDetailBody extends ConsumerWidget {
           const SliverToBoxAdapter(
             child: Padding(
               padding: EdgeInsets.fromLTRB(16, 24, 16, 12),
-              child: Text(
-                'Appears On',
-                style: TextStyle(
-                  color: AppTheme.onBackground,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
+              child: Text('Appears On', style: AppTheme.sectionTitle),
             ),
           ),
 

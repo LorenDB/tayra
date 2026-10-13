@@ -595,8 +595,6 @@ class _MusicBrainzCard extends ConsumerWidget {
                 value: state.useMusicBrainz,
                 onChanged:
                     isLocked ? null : (v) => notifier.setUseMusicBrainz(v),
-                activeThumbColor: AppTheme.primary,
-                activeTrackColor: AppTheme.primary.withAlpha(100),
               ),
             ],
           ),

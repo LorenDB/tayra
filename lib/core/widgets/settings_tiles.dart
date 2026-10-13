@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:tayra/core/theme/app_theme.dart';
+import 'package:tayra/core/widgets/eyebrow.dart';
 
 // ── Section header ──────────────────────────────────────────────────────
 
-/// Uppercase primary-colored section label used across settings screens.
+/// Small caps section label used across settings screens.
 class SettingsSectionHeader extends StatelessWidget {
   final String title;
 
@@ -12,16 +13,102 @@ class SettingsSectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-      child: Text(
-        title.toUpperCase(),
-        style: const TextStyle(
-          color: AppTheme.primary,
-          fontSize: 12,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 1.0,
-        ),
+      padding: const EdgeInsets.fromLTRB(24, 22, 24, 10),
+      child: Eyebrow(title),
+    );
+  }
+}
+
+// ── Shared tile pieces ──────────────────────────────────────────────────
+
+/// Rounded surface every settings tile sits on. Tappable when [onTap] is set.
+class _TileSurface extends StatelessWidget {
+  final Widget child;
+  final VoidCallback? onTap;
+  final EdgeInsetsGeometry padding;
+
+  const _TileSurface({
+    required this.child,
+    this.onTap,
+    this.padding = const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final onTap = this.onTap;
+    final content = Padding(padding: padding, child: child);
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 3),
+      child: Material(
+        color: AppTheme.surfaceContainer,
+        borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
+        clipBehavior: Clip.antiAlias,
+        child: onTap == null ? content : InkWell(onTap: onTap, child: content),
       ),
+    );
+  }
+}
+
+/// Leading icon on a tinted rounded square.
+class _TileIcon extends StatelessWidget {
+  final IconData icon;
+  final Color? color;
+
+  const _TileIcon({required this.icon, this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    final color = this.color ?? AppTheme.onBackgroundMuted;
+
+    return Container(
+      width: 38,
+      height: 38,
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+      ),
+      child: Icon(icon, color: color, size: 20),
+    );
+  }
+}
+
+class _TileText extends StatelessWidget {
+  final String title;
+  final String subtitle;
+  final int? subtitleMaxLines;
+
+  const _TileText({
+    required this.title,
+    required this.subtitle,
+    this.subtitleMaxLines,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: const TextStyle(
+            color: AppTheme.onBackground,
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          subtitle,
+          style: const TextStyle(
+            color: AppTheme.onBackgroundMuted,
+            fontSize: 13,
+            height: 1.3,
+          ),
+          maxLines: subtitleMaxLines,
+          overflow: subtitleMaxLines == null ? null : TextOverflow.ellipsis,
+        ),
+      ],
     );
   }
 }
@@ -42,40 +129,16 @@ class SettingsInfoTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: BoxDecoration(
-        color: AppTheme.surfaceContainer,
-        borderRadius: BorderRadius.circular(12),
-      ),
+    return _TileSurface(
       child: Row(
         children: [
-          Icon(icon, color: AppTheme.onBackgroundSubtle, size: 22),
+          _TileIcon(icon: icon),
           const SizedBox(width: 14),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    color: AppTheme.onBackground,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  style: const TextStyle(
-                    color: AppTheme.onBackgroundMuted,
-                    fontSize: 12,
-                  ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
+            child: _TileText(
+              title: title,
+              subtitle: subtitle,
+              subtitleMaxLines: 2,
             ),
           ),
         ],
@@ -106,62 +169,26 @@ class SettingsActionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-      decoration: BoxDecoration(
-        color: AppTheme.surfaceContainer,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(12),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            child: Row(
-              children: [
-                Icon(
-                  icon,
-                  color: iconColor ?? AppTheme.onBackgroundSubtle,
-                  size: 22,
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: const TextStyle(
-                          color: AppTheme.onBackground,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        subtitle,
-                        style: const TextStyle(
-                          color: AppTheme.onBackgroundMuted,
-                          fontSize: 12,
-                        ),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ),
-                ),
-                if (showChevron)
-                  const Icon(
-                    Icons.chevron_right_rounded,
-                    color: AppTheme.onBackgroundSubtle,
-                    size: 20,
-                  ),
-              ],
+    return _TileSurface(
+      onTap: onTap,
+      child: Row(
+        children: [
+          _TileIcon(icon: icon, color: iconColor),
+          const SizedBox(width: 14),
+          Expanded(
+            child: _TileText(
+              title: title,
+              subtitle: subtitle,
+              subtitleMaxLines: 2,
             ),
           ),
-        ),
+          if (showChevron)
+            const Icon(
+              Icons.chevron_right_rounded,
+              color: AppTheme.onBackgroundSubtle,
+              size: 22,
+            ),
+        ],
       ),
     );
   }
@@ -187,46 +214,15 @@ class SettingsSwitchTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      decoration: BoxDecoration(
-        color: AppTheme.surfaceContainer,
-        borderRadius: BorderRadius.circular(12),
-      ),
+    return _TileSurface(
+      padding: const EdgeInsets.fromLTRB(14, 8, 10, 8),
       child: Row(
         children: [
-          Icon(icon, color: AppTheme.onBackgroundSubtle, size: 22),
+          _TileIcon(icon: icon),
           const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    color: AppTheme.onBackground,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  style: const TextStyle(
-                    color: AppTheme.onBackgroundMuted,
-                    fontSize: 12,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Switch(
-            value: value,
-            onChanged: onChanged,
-            activeThumbColor: AppTheme.primary,
-            activeTrackColor: AppTheme.primary.withAlpha(100),
-          ),
+          Expanded(child: _TileText(title: title, subtitle: subtitle)),
+          const SizedBox(width: 8),
+          Switch(value: value, onChanged: onChanged),
         ],
       ),
     );

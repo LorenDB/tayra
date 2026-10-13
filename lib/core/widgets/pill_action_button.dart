@@ -67,14 +67,15 @@ class PillActionButton extends StatelessWidget {
           backgroundColor: useGradient ? Colors.transparent : primaryColor,
           shadowColor: useGradient ? Colors.transparent : null,
           foregroundColor: Colors.white,
-          disabledBackgroundColor: useGradient
-              ? Colors.transparent
-              : primaryColor.withValues(alpha: 0.3),
+          disabledBackgroundColor:
+              useGradient
+                  ? Colors.transparent
+                  : primaryColor.withValues(alpha: 0.3),
           disabledForegroundColor: Colors.white.withValues(alpha: 0.4),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(radius),
           ),
-          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+          textStyle: AppTheme.buttonTextStyle.copyWith(fontSize: 14),
         ),
       );
 
@@ -120,7 +121,7 @@ class PillActionButton extends StatelessWidget {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(radius),
           ),
-          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+          textStyle: AppTheme.buttonTextStyle.copyWith(fontSize: 14),
         ),
       ),
     );

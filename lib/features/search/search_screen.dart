@@ -199,6 +199,14 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     );
   }
 
+  OutlineInputBorder _searchFieldBorder({bool focused = false}) {
+    return OutlineInputBorder(
+      borderRadius: BorderRadius.circular(28),
+      borderSide:
+          focused ? BorderSide(color: AppTheme.glassBorder) : BorderSide.none,
+    );
+  }
+
   Widget _buildSearchField() {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
@@ -208,6 +216,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         style: const TextStyle(color: AppTheme.onBackground, fontSize: 16),
         decoration: InputDecoration(
           hintText: 'Search artists, albums, tracks...',
+          // Pill field with a quiet focus ring: the field is always focused
+          // on this screen, so the themed primary outline would shout.
+          border: _searchFieldBorder(),
+          enabledBorder: _searchFieldBorder(),
+          focusedBorder: _searchFieldBorder(focused: true),
           prefixIcon: const Icon(
             Icons.search_rounded,
             color: AppTheme.onBackgroundSubtle,

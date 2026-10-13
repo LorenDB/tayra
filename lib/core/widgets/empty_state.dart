@@ -13,10 +13,10 @@ class EmptyState extends StatelessWidget {
   /// Optional widget displayed below the subtitle (e.g. a create button).
   final Widget? action;
 
-  /// Size of the icon. Defaults to 64.
+  /// Diameter of the icon badge. Defaults to 64.
   final double iconSize;
 
-  /// Font size for the [title] text. Defaults to 16.
+  /// Font size for the [title] text. Defaults to 18.
   final double titleFontSize;
 
   const EmptyState({
@@ -26,39 +26,55 @@ class EmptyState extends StatelessWidget {
     required this.subtitle,
     this.action,
     this.iconSize = 64,
-    this.titleFontSize = 16,
+    this.titleFontSize = 18,
   });
 
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            icon,
-            color: AppTheme.onBackgroundSubtle.withValues(alpha: 0.5),
-            size: iconSize,
-          ),
-          const SizedBox(height: 16),
-          Text(
-            title,
-            style: TextStyle(
-              color: AppTheme.onBackgroundMuted,
-              fontSize: titleFontSize,
-              fontWeight: FontWeight.w500,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: iconSize * 1.25,
+              height: iconSize * 1.25,
+              decoration: BoxDecoration(
+                color: AppTheme.glassFill,
+                shape: BoxShape.circle,
+                border: Border.all(color: AppTheme.glassBorder),
+              ),
+              child: Icon(
+                icon,
+                color: AppTheme.onBackgroundMuted,
+                size: iconSize * 0.55,
+              ),
             ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            subtitle,
-            style: const TextStyle(
-              color: AppTheme.onBackgroundSubtle,
-              fontSize: 13,
+            const SizedBox(height: 20),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: AppTheme.onBackground,
+                fontSize: titleFontSize,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.3,
+              ),
             ),
-          ),
-          if (action != null) ...[const SizedBox(height: 20), action!],
-        ],
+            const SizedBox(height: 6),
+            Text(
+              subtitle,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: AppTheme.onBackgroundMuted,
+                fontSize: 14,
+                height: 1.4,
+              ),
+            ),
+            if (action != null) ...[const SizedBox(height: 24), action!],
+          ],
+        ),
       ),
     );
   }

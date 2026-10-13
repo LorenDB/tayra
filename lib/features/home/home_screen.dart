@@ -10,16 +10,18 @@ import 'package:tayra/core/cache/cache_provider.dart';
 import 'package:tayra/core/connectivity/connectivity_provider.dart';
 import 'package:tayra/core/layout/responsive.dart';
 import 'package:tayra/core/theme/app_theme.dart';
+import 'package:tayra/core/theme/palette_provider.dart';
 import 'package:tayra/core/widgets/app_refresh_indicator.dart';
 import 'package:tayra/core/widgets/album_card.dart';
+import 'package:tayra/core/widgets/aurora.dart';
+import 'package:tayra/core/widgets/eyebrow.dart';
+import 'package:tayra/core/widgets/glass_panel.dart';
 import 'package:tayra/core/widgets/content_section_header.dart';
 import 'package:tayra/core/widgets/track_list_tile.dart';
 import 'package:tayra/core/widgets/shimmer_loading.dart';
 import 'package:tayra/features/player/player_provider.dart';
 import 'package:tayra/features/settings/settings_provider.dart';
 import 'package:tayra/features/year_review/listen_history_provider.dart';
-import 'package:tayra/features/year_review/listen_history_service.dart'
-    show WeeklyStats;
 import 'package:tayra/features/search/search_screen.dart';
 import 'package:tayra/core/widgets/app_shell.dart';
 
@@ -77,8 +79,8 @@ class HomeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final isWide = Responsive.isExpanded(context);
 
-    return Scaffold(
-      backgroundColor: AppTheme.background,
+    final page = Scaffold(
+      backgroundColor: Colors.transparent,
       body: AppRefreshIndicator(
         onRefresh: () async {
           // Perform a network refresh via the cached API with forceRefresh=true
@@ -213,6 +215,35 @@ class HomeScreen extends ConsumerWidget {
         ),
       ),
     );
+
+    return _HomeBackdrop(child: page);
+  }
+}
+
+// ── Ambient glow ────────────────────────────────────────────────────────
+
+/// Soft glow behind the top of the page, tinted by whatever is playing
+/// (or the brand colour when nothing is, or album accents are turned off).
+class _HomeBackdrop extends ConsumerWidget {
+  final Widget child;
+
+  const _HomeBackdrop({required this.child});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final coverUrl = ref.watch(
+      playerProvider.select((s) => s.currentTrack?.coverUrl),
+    );
+    final accent = ref
+        .watch(paletteColorsProvider(encodePaletteKey(coverUrl, null)))
+        .maybeWhen(data: (color) => color, orElse: () => AppTheme.primary);
+
+    return AuroraBackdrop(
+      color: accent,
+      intensity: 0.75,
+      height: 440,
+      child: child,
+    );
   }
 }
 
@@ -241,21 +272,13 @@ class _GreetingHeader extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  greeting,
-                  style: const TextStyle(
-                    color: AppTheme.onBackground,
-                    fontSize: 26,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.5,
-                  ),
-                ),
-                const SizedBox(height: 4),
+                Text(greeting, style: AppTheme.pageTitle),
+                const SizedBox(height: 6),
                 const Text(
                   'Discover something new',
                   style: TextStyle(
                     color: AppTheme.onBackgroundMuted,
-                    fontSize: 14,
+                    fontSize: 15,
                     fontWeight: FontWeight.w400,
                   ),
                 ),
@@ -264,48 +287,16 @@ class _GreetingHeader extends ConsumerWidget {
           ),
           // Action buttons (hidden on desktop - available in nav rail)
           if (!Responsive.useSideNavigation(context)) ...[
-            // Search button
-            Material(
-              color: Colors.transparent,
-              child: InkWell(
-                onTap: () => SearchScreen.show(context),
-                borderRadius: BorderRadius.circular(20),
-                child: Container(
-                  width: 40,
-                  height: 40,
-                  margin: const EdgeInsets.only(right: 8),
-                  decoration: BoxDecoration(
-                    color: AppTheme.surfaceContainerHigh,
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.search_rounded,
-                    color: AppTheme.onBackgroundMuted,
-                    size: 20,
-                  ),
-                ),
-              ),
+            _HeaderButton(
+              icon: Icons.search_rounded,
+              tooltip: 'Search',
+              onTap: () => SearchScreen.show(context),
             ),
-            // Settings button
-            Material(
-              color: Colors.transparent,
-              child: InkWell(
-                onTap: () => context.push('/settings'),
-                borderRadius: BorderRadius.circular(20),
-                child: Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: AppTheme.surfaceContainerHigh,
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.settings_outlined,
-                    color: AppTheme.onBackgroundMuted,
-                    size: 20,
-                  ),
-                ),
-              ),
+            const SizedBox(width: 8),
+            _HeaderButton(
+              icon: Icons.settings_outlined,
+              tooltip: 'Settings',
+              onTap: () => context.push('/settings'),
             ),
           ],
         ],
@@ -321,7 +312,32 @@ class _GreetingHeader extends ConsumerWidget {
   }
 }
 
-// ── Section Header ──────────────────────────────────────────────────────
+/// Round translucent action in the greeting row.
+class _HeaderButton extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  const _HeaderButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      icon: Icon(icon, size: 22),
+      tooltip: tooltip,
+      onPressed: onTap,
+      style: IconButton.styleFrom(
+        foregroundColor: AppTheme.onBackground,
+        backgroundColor: AppTheme.glassFillStrong,
+        fixedSize: const Size.square(44),
+      ),
+    );
+  }
+}
 
 // ── Album Carousel (horizontal scroll) ──────────────────────────────────
 
@@ -419,14 +435,7 @@ class _AlbumGridSection extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          title,
-          style: const TextStyle(
-            color: AppTheme.onBackground,
-            fontSize: 20,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
+        Text(title, style: AppTheme.sectionTitle),
         const SizedBox(height: 12),
         albumsAsync.when(
           loading:
@@ -907,14 +916,7 @@ class _OverflowNavSection extends ConsumerWidget {
       children: [
         const Padding(
           padding: EdgeInsets.fromLTRB(20, 28, 20, 12),
-          child: Text(
-            'Explore more',
-            style: TextStyle(
-              color: AppTheme.onBackground,
-              fontSize: 20,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
+          child: Text('Explore more', style: AppTheme.sectionTitle),
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -944,30 +946,24 @@ class _OverflowNavTile extends StatelessWidget {
     final tab = AppShell.tabs[tabIndex];
     final path = AppShell.paths[tabIndex];
 
-    return Material(
-      color: AppTheme.surfaceContainer,
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: () => context.go(path),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 14),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(tab.icon, color: AppTheme.onBackgroundSubtle, size: 24),
-              const SizedBox(height: 6),
-              Text(
-                tab.label,
-                style: const TextStyle(
-                  color: AppTheme.onBackgroundMuted,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ],
+    return GlassPanel(
+      borderRadius: AppTheme.radiusMedium,
+      padding: const EdgeInsets.symmetric(vertical: 16),
+      onTap: () => context.go(path),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(tab.icon, color: AppTheme.onBackground, size: 24),
+          const SizedBox(height: 8),
+          Text(
+            tab.label,
+            style: const TextStyle(
+              color: AppTheme.onBackgroundMuted,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
           ),
-        ),
+        ],
       ),
     );
   }
@@ -1005,57 +1001,57 @@ class _WeeklyStatsSectionState extends ConsumerState<_WeeklyStatsSection> {
             ref.read(saturdayStatsVisibleProvider.notifier).markShown();
           });
         }
+        final topArtist = stats.topArtistName;
+        final topTrack = stats.topTrackTitle;
+        final topTrackArtist = stats.topTrackArtist;
+
         return Padding(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'This Week',
-                style: TextStyle(
-                  color: AppTheme.onBackground,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: _StatChip(
-                      icon: Icons.headphones_rounded,
-                      value: '${stats.playCount}',
-                      label: stats.playCount == 1 ? 'play' : 'plays',
-                      accentColor: AppTheme.primary,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _StatChip(
-                      icon: Icons.timer_rounded,
-                      value: stats.formattedTime,
-                      label: 'listened',
-                      accentColor: AppTheme.secondary,
-                    ),
-                  ),
-                  if (stats.topArtistName != null) ...[
-                    const SizedBox(width: 10),
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+          child: GlassPanel(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Eyebrow('This week'),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
                     Expanded(
-                      child: _StatChip(
-                        icon: Icons.person_rounded,
-                        value: stats.topArtistName!,
-                        label: 'top artist',
-                        accentColor: const Color(0xFFFF9A3C),
+                      child: _WeeklyFigure(
+                        value: '${stats.playCount}',
+                        label: stats.playCount == 1 ? 'play' : 'plays',
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _WeeklyFigure(
+                        value: stats.formattedTime,
+                        label: 'listened',
                       ),
                     ),
                   ],
+                ),
+                if (topArtist != null || topTrack != null) ...[
+                  const SizedBox(height: 14),
+                  Container(height: 1, color: AppTheme.glassBorder),
+                  const SizedBox(height: 4),
                 ],
-              ),
-              if (stats.topTrackTitle != null) ...[
-                const SizedBox(height: 10),
-                _TopTrackRow(stats: stats),
+                if (topArtist != null)
+                  _WeeklyTopRow(
+                    icon: Icons.person_rounded,
+                    label: 'Top artist',
+                    value: topArtist,
+                  ),
+                if (topTrack != null)
+                  _WeeklyTopRow(
+                    icon: Icons.music_note_rounded,
+                    label: 'Top track',
+                    value:
+                        topTrackArtist != null
+                            ? '$topTrack · $topTrackArtist'
+                            : topTrack,
+                  ),
               ],
-            ],
+            ),
           ),
         );
       },
@@ -1063,118 +1059,82 @@ class _WeeklyStatsSectionState extends ConsumerState<_WeeklyStatsSection> {
   }
 }
 
-class _StatChip extends StatelessWidget {
-  final IconData icon;
+class _WeeklyFigure extends StatelessWidget {
   final String value;
   final String label;
-  final Color accentColor;
 
-  const _StatChip({
-    required this.icon,
-    required this.value,
-    required this.label,
-    required this.accentColor,
-  });
+  const _WeeklyFigure({required this.value, required this.label});
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-      decoration: BoxDecoration(
-        color: AppTheme.surfaceContainer,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: accentColor.withValues(alpha: 0.15),
-          width: 1,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, color: accentColor, size: 18),
-          const SizedBox(height: 8),
-          Text(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
             value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
             style: const TextStyle(
               color: AppTheme.onBackground,
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
+              fontSize: 30,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -1,
+              height: 1.1,
             ),
           ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            style: const TextStyle(
-              color: AppTheme.onBackgroundSubtle,
-              fontSize: 11,
-              fontWeight: FontWeight.w500,
-            ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          label,
+          style: const TextStyle(
+            color: AppTheme.onBackgroundMuted,
+            fontSize: 13,
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
 
-class _TopTrackRow extends StatelessWidget {
-  const _TopTrackRow({required this.stats});
+class _WeeklyTopRow extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String value;
 
-  final WeeklyStats stats;
+  const _WeeklyTopRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: AppTheme.surfaceContainer,
-        borderRadius: BorderRadius.circular(12),
-      ),
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
       child: Row(
         children: [
-          const Icon(
-            Icons.music_note_rounded,
-            color: AppTheme.onBackgroundSubtle,
-            size: 16,
-          ),
+          Icon(icon, color: AppTheme.onBackgroundMuted, size: 18),
           const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  stats.topTrackTitle!,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppTheme.onBackground,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                if (stats.topTrackArtist != null) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    stats.topTrackArtist!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: AppTheme.onBackgroundSubtle,
-                      fontSize: 11,
-                    ),
-                  ),
-                ],
-              ],
+          Text(
+            label,
+            style: const TextStyle(
+              color: AppTheme.onBackgroundMuted,
+              fontSize: 13,
             ),
           ),
-          const SizedBox(width: 8),
-          const Text(
-            'top track',
-            style: TextStyle(
-              color: AppTheme.onBackgroundSubtle,
-              fontSize: 11,
-              fontWeight: FontWeight.w500,
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.end,
+              style: const TextStyle(
+                color: AppTheme.onBackground,
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ],
@@ -1198,7 +1158,7 @@ class _ErrorCard extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
       decoration: BoxDecoration(
         color: AppTheme.surfaceContainer,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
         border: Border.all(
           color: AppTheme.error.withValues(alpha: 0.3),
           width: 1,
@@ -1222,20 +1182,7 @@ class _ErrorCard extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          TextButton(
-            onPressed: onRetry,
-            style: TextButton.styleFrom(
-              foregroundColor: AppTheme.primary,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
-              ),
-            ),
-            child: const Text(
-              'Retry',
-              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-            ),
-          ),
+          TextButton(onPressed: onRetry, child: const Text('Retry')),
         ],
       ),
     );

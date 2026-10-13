@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:tayra/core/connectivity/connectivity_provider.dart';
 import 'package:tayra/core/theme/app_theme.dart';
+import 'package:tayra/core/widgets/eyebrow.dart';
 import 'package:tayra/core/widgets/app_refresh_indicator.dart';
 import 'package:tayra/core/widgets/cover_art.dart';
 import 'package:tayra/core/widgets/dialog_utils.dart';
@@ -395,14 +396,8 @@ class _RadiosScreenState extends ConsumerState<RadiosScreen> {
           final item = items[index];
           return switch (item) {
             _RadioListHeader(:final title) => Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-              child: Text(
-                title,
-                style: const TextStyle(
-                  color: AppTheme.onBackgroundMuted,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
+              child: Eyebrow(title),
             ),
             _RadioListCreatePrompt() => Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
@@ -411,14 +406,10 @@ class _RadiosScreenState extends ConsumerState<RadiosScreen> {
                 icon: const Icon(Icons.add_rounded, size: 18),
                 label: const Text('Create your own radio'),
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: AppTheme.primary,
-                  side: BorderSide(
-                    color: AppTheme.primary.withValues(alpha: 0.5),
-                  ),
                   alignment: Alignment.centerLeft,
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 12,
+                    horizontal: 18,
+                    vertical: 14,
                   ),
                 ),
               ),
@@ -464,22 +455,32 @@ class _RadiosScreenState extends ConsumerState<RadiosScreen> {
     VoidCallback? onLongPress,
   }) {
     return ListTile(
-      title: Text(title, style: const TextStyle(color: AppTheme.onBackground)),
+      title: Text(
+        title,
+        style: const TextStyle(
+          color: AppTheme.onBackground,
+          fontSize: 15,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
       subtitle:
           subtitle != null && subtitle.isNotEmpty
               ? Text(
                 subtitle,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: AppTheme.onBackgroundMuted),
+                style: const TextStyle(
+                  color: AppTheme.onBackgroundMuted,
+                  fontSize: 13,
+                ),
               )
               : null,
       leading: CoverArtWidget(
         // Rebuild when art changes after an in-app upload.
         key: ValueKey(coverUrl ?? 'radio-placeholder'),
         imageUrl: coverUrl,
-        size: 44,
-        borderRadius: 8,
+        size: 48,
+        borderRadius: AppTheme.radiusSmall,
         placeholderIcon: Icons.radio_rounded,
       ),
       onTap: onEdit,
@@ -515,9 +516,11 @@ class _RadiosScreenState extends ConsumerState<RadiosScreen> {
                       ),
                     )
                     : IconButton(
-                      icon: const Icon(
-                        Icons.play_arrow_rounded,
-                        color: AppTheme.primary,
+                      tooltip: 'Play',
+                      icon: const Icon(Icons.play_arrow_rounded),
+                      style: IconButton.styleFrom(
+                        foregroundColor: AppTheme.primary,
+                        backgroundColor: AppTheme.selectionFill,
                       ),
                       onPressed: onPlay,
                     ),

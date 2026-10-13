@@ -5,6 +5,7 @@ import 'package:tayra/core/router/app_router.dart';
 import 'package:tayra/core/theme/app_theme.dart';
 import 'package:tayra/core/layout/responsive.dart';
 import 'package:tayra/features/settings/settings_provider.dart';
+import 'package:tayra/core/widgets/logo_widget.dart';
 import 'package:tayra/core/widgets/offline_banner.dart';
 import 'package:tayra/features/player/mini_player.dart';
 import 'package:tayra/features/player/player_provider.dart';
@@ -221,87 +222,122 @@ class AppShell extends ConsumerWidget {
           children: [const OfflineStatusBar(), Expanded(child: child)],
         ),
       ),
-      bottomNavigationBar: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if ((!hasTrack || queueCompleted) && stashCount > 0)
-            _StashAccessBar(stashCount: stashCount),
-          if (hasTrack) const MiniPlayer(),
-          // Material (not a plain coloured box) so the tabs' ink ripples are
-          // painted on this surface instead of underneath it.
-          Material(
-            color: AppTheme.surfaceContainer,
-            shape: const Border(
-              top: BorderSide(color: AppTheme.divider, width: 0.5),
-            ),
-            child: SafeArea(
-              top: false,
-              child: SizedBox(
-                height: 56,
-                child: Row(
-                  children:
-                      primaryIndices.map((i) {
-                        final isSelected = i == currentIndex;
-                        return Expanded(
-                          child: Semantics(
-                            button: true,
-                            selected: isSelected,
+      // One black dock for the stash bar, mini-player and tabs, separated
+      // from the page by a single hairline.
+      bottomNavigationBar: DecoratedBox(
+        decoration: const BoxDecoration(
+          color: AppTheme.background,
+          border: Border(top: BorderSide(color: AppTheme.divider, width: 0.5)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if ((!hasTrack || queueCompleted) && stashCount > 0)
+              _StashAccessBar(stashCount: stashCount),
+            if (hasTrack) const MiniPlayer(),
+            // Material (not a plain coloured box) so the tabs' ink ripples
+            // are painted on this surface instead of underneath it.
+            Material(
+              color: AppTheme.background,
+              child: SafeArea(
+                top: false,
+                child: SizedBox(
+                  height: 64,
+                  child: Row(
+                    children: [
+                      for (final i in primaryIndices)
+                        Expanded(
+                          child: _BottomNavItem(
+                            icon: tabs[i].icon,
+                            activeIcon: tabs[i].activeIcon,
                             label: tabs[i].label,
-                            child: InkWell(
-                              onTap: () {
-                                final nested = shellNavigatorKey.currentState;
-                                if (nested != null) {
-                                  nested.popUntil(
-                                    (route) => route is! PopupRoute,
-                                  );
-                                }
-                                try {
-                                  Navigator.of(
-                                    context,
-                                    rootNavigator: true,
-                                  ).popUntil((route) => route is! PopupRoute);
-                                } catch (_) {}
-                                context.go(paths[i]);
-                              },
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(
-                                    isSelected
-                                        ? tabs[i].activeIcon
-                                        : tabs[i].icon,
-                                    color:
-                                        isSelected
-                                            ? AppTheme.primary
-                                            : AppTheme.onBackgroundSubtle,
-                                    size: 22,
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    tabs[i].label,
-                                    style: TextStyle(
-                                      color:
-                                          isSelected
-                                              ? AppTheme.primary
-                                              : AppTheme.onBackgroundSubtle,
-                                      fontSize: 10,
-                                      fontWeight:
-                                          isSelected
-                                              ? FontWeight.w600
-                                              : FontWeight.w400,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
+                            selected: i == currentIndex,
+                            onTap: () {
+                              final nested = shellNavigatorKey.currentState;
+                              if (nested != null) {
+                                nested.popUntil(
+                                  (route) => route is! PopupRoute,
+                                );
+                              }
+                              try {
+                                Navigator.of(
+                                  context,
+                                  rootNavigator: true,
+                                ).popUntil((route) => route is! PopupRoute);
+                              } catch (_) {}
+                              context.go(paths[i]);
+                            },
                           ),
-                        );
-                      }).toList(),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ── Bottom navigation item ──────────────────────────────────────────────
+
+class _BottomNavItem extends StatelessWidget {
+  final IconData icon;
+  final IconData activeIcon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _BottomNavItem({
+    required this.icon,
+    required this.activeIcon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final color = selected ? AppTheme.primary : AppTheme.onBackgroundSubtle;
+
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: InkWell(
+        onTap: onTap,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              curve: Curves.easeOut,
+              width: 56,
+              height: 30,
+              decoration: BoxDecoration(
+                color:
+                    selected
+                        ? AppTheme.selectionFill
+                        : AppTheme.selectionFill.withValues(alpha: 0),
+                borderRadius: BorderRadius.circular(15),
+              ),
+              child: Icon(selected ? activeIcon : icon, color: color, size: 22),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: color,
+                fontSize: 11,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -319,16 +355,11 @@ class _StashAccessBar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return Material(
-      color: AppTheme.surfaceContainer,
+      color: AppTheme.background,
       child: InkWell(
         onTap: () => showStashedQueuesSheet(context, ref),
         child: Container(
           height: 48,
-          decoration: const BoxDecoration(
-            border: Border(
-              top: BorderSide(color: AppTheme.divider, width: 0.5),
-            ),
-          ),
           padding: const EdgeInsets.symmetric(horizontal: 20),
           child: Row(
             children: [
@@ -376,15 +407,39 @@ class _DesktopNavRail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: extended ? 200 : 64,
-      color: AppTheme.surfaceContainer,
+      width: extended ? 208 : 68,
+      color: AppTheme.background,
       child: SafeArea(
         right: false,
         child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: extended ? 16 : 8),
+          padding: EdgeInsets.symmetric(horizontal: extended ? 12 : 10),
           child: Column(
             children: [
-              const SizedBox(height: 8),
+              // Wordmark
+              Padding(
+                padding: EdgeInsets.fromLTRB(extended ? 10 : 0, 18, 0, 14),
+                child: Row(
+                  mainAxisAlignment:
+                      extended
+                          ? MainAxisAlignment.start
+                          : MainAxisAlignment.center,
+                  children: [
+                    const LogoWidget(size: 30, borderRadius: 9),
+                    if (extended) ...[
+                      const SizedBox(width: 12),
+                      const Text(
+                        'Tayra',
+                        style: TextStyle(
+                          color: AppTheme.onBackground,
+                          fontSize: 19,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.5,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
 
               // Destinations - make this area scrollable so the sidebar doesn't
               // overflow on very short windows (e.g. landscape phones).
@@ -393,171 +448,120 @@ class _DesktopNavRail extends StatelessWidget {
                   physics: const ClampingScrollPhysics(),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
-                    children: List.generate(AppShell.tabs.length, (i) {
-                      final tab = AppShell.tabs[i];
-                      final isSelected = i == currentIndex;
-                      final indicatorColor = AppTheme.primary.withValues(
-                        alpha: 0.15,
-                      );
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 6.0),
-                        child: Material(
-                          color: Colors.transparent,
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(12),
-                            onTap: () => onDestinationSelected(i),
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 180),
-                              width: double.infinity,
-                              padding: EdgeInsets.symmetric(
-                                horizontal: extended ? 12 : 8,
-                                vertical: 10,
-                              ),
-                              decoration:
-                                  isSelected
-                                      ? BoxDecoration(
-                                        color: indicatorColor,
-                                        borderRadius: BorderRadius.circular(12),
-                                      )
-                                      : null,
-                              child: Row(
-                                mainAxisSize: MainAxisSize.max,
-                                mainAxisAlignment:
-                                    extended
-                                        ? MainAxisAlignment.start
-                                        : MainAxisAlignment.center,
-                                children: [
-                                  Icon(
-                                    isSelected ? tab.activeIcon : tab.icon,
-                                    color:
-                                        isSelected
-                                            ? AppTheme.primary
-                                            : AppTheme.onBackgroundSubtle,
-                                    size: 24,
-                                  ),
-                                  if (extended) ...[
-                                    const SizedBox(width: 12),
-                                    Text(
-                                      tab.label,
-                                      style: TextStyle(
-                                        color:
-                                            isSelected
-                                                ? AppTheme.primary
-                                                : AppTheme.onBackgroundSubtle,
-                                        fontSize: 13,
-                                        fontWeight:
-                                            isSelected
-                                                ? FontWeight.w600
-                                                : FontWeight.w400,
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                          ),
+                    children: [
+                      for (int i = 0; i < AppShell.tabs.length; i++)
+                        _RailItem(
+                          icon:
+                              i == currentIndex
+                                  ? AppShell.tabs[i].activeIcon
+                                  : AppShell.tabs[i].icon,
+                          label: AppShell.tabs[i].label,
+                          selected: i == currentIndex,
+                          extended: extended,
+                          onTap: () => onDestinationSelected(i),
                         ),
-                      );
-                    }),
+                    ],
                   ),
                 ),
               ),
 
               // trailing search + settings full-width buttons
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(12),
-                    onTap: () => SearchScreen.show(context),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 180),
-                      width: double.infinity,
-                      padding: EdgeInsets.symmetric(
-                        horizontal: extended ? 12 : 8,
-                        vertical: 10,
-                      ),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Row(
-                        mainAxisAlignment:
-                            extended
-                                ? MainAxisAlignment.start
-                                : MainAxisAlignment.center,
-                        children: [
-                          const Icon(
-                            Icons.search_rounded,
-                            color: AppTheme.onBackgroundSubtle,
-                            size: 24,
-                          ),
-                          if (extended) ...[
-                            const SizedBox(width: 12),
-                            Text(
-                              'Search',
-                              style: TextStyle(
-                                color: AppTheme.onBackgroundSubtle,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
+              _RailItem(
+                icon: Icons.search_rounded,
+                label: 'Search',
+                extended: extended,
+                onTap: () => SearchScreen.show(context),
               ),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(12),
-                    onTap: () => context.push('/settings'),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 180),
-                      width: double.infinity,
-                      padding: EdgeInsets.symmetric(
-                        horizontal: extended ? 12 : 8,
-                        vertical: 10,
-                      ),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Row(
-                        mainAxisAlignment:
-                            extended
-                                ? MainAxisAlignment.start
-                                : MainAxisAlignment.center,
-                        children: [
-                          const Icon(
-                            Icons.settings_outlined,
-                            color: AppTheme.onBackgroundSubtle,
-                            size: 24,
-                          ),
-                          if (extended) ...[
-                            const SizedBox(width: 12),
-                            Text(
-                              'Settings',
-                              style: TextStyle(
-                                color: AppTheme.onBackgroundSubtle,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
+              _RailItem(
+                icon: Icons.settings_outlined,
+                label: 'Settings',
+                extended: extended,
+                onTap: () => context.push('/settings'),
               ),
+              const SizedBox(height: 8),
             ],
           ),
         ),
       ),
     );
+  }
+}
+
+class _RailItem extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final bool extended;
+  final VoidCallback onTap;
+
+  const _RailItem({
+    required this.icon,
+    required this.label,
+    required this.extended,
+    required this.onTap,
+    this.selected = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final item = Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
+          onTap: onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            width: double.infinity,
+            padding: EdgeInsets.symmetric(
+              horizontal: extended ? 12 : 8,
+              vertical: 11,
+            ),
+            decoration: BoxDecoration(
+              color:
+                  selected
+                      ? AppTheme.selectionFill
+                      : AppTheme.selectionFill.withValues(alpha: 0),
+              borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
+            ),
+            child: Row(
+              mainAxisAlignment:
+                  extended ? MainAxisAlignment.start : MainAxisAlignment.center,
+              children: [
+                Icon(
+                  icon,
+                  color:
+                      selected ? AppTheme.primary : AppTheme.onBackgroundMuted,
+                  size: 22,
+                ),
+                if (extended) ...[
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color:
+                            selected
+                                ? AppTheme.onBackground
+                                : AppTheme.onBackgroundMuted,
+                        fontSize: 14,
+                        fontWeight:
+                            selected ? FontWeight.w700 : FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // Collapsed rail shows icons only, so name them on hover.
+    return extended ? item : Tooltip(message: label, child: item);
   }
 }

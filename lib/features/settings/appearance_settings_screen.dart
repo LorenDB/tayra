@@ -217,7 +217,6 @@ class _NavBarSheetState extends State<_NavBarSheet> {
               ),
               value: isPinned,
               onChanged: (v) => _toggle(i, v),
-              activeThumbColor: AppTheme.primary,
             );
           }),
           const SizedBox(height: 8),

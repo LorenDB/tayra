@@ -2,6 +2,30 @@ import 'package:flutter/material.dart';
 import 'package:tayra/core/router/navigation_utils.dart';
 import 'package:tayra/core/theme/app_theme.dart';
 
+// ── Error badge ──────────────────────────────────────────────────────────
+
+/// Error icon on a tinted disc, shared by every error state below.
+class _ErrorBadge extends StatelessWidget {
+  const _ErrorBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 72,
+      height: 72,
+      decoration: BoxDecoration(
+        color: AppTheme.error.withValues(alpha: 0.14),
+        shape: BoxShape.circle,
+      ),
+      child: const Icon(
+        Icons.error_outline_rounded,
+        color: AppTheme.error,
+        size: 34,
+      ),
+    );
+  }
+}
+
 // ── Inline error state ───────────────────────────────────────────────────
 
 /// Compact centered error widget used inside a screen body.
@@ -23,14 +47,11 @@ class InlineErrorState extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
-            Icons.error_outline_rounded,
-            color: AppTheme.error.withValues(alpha: 0.7),
-            size: 48,
-          ),
-          const SizedBox(height: 12),
+          const _ErrorBadge(),
+          const SizedBox(height: 16),
           Text(
             message,
+            textAlign: TextAlign.center,
             style: const TextStyle(
               color: AppTheme.onBackgroundMuted,
               fontSize: 14,
@@ -68,18 +89,16 @@ class CenteredErrorView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
-              Icons.error_outline_rounded,
-              color: AppTheme.error,
-              size: 48,
-            ),
-            const SizedBox(height: 16),
+            const _ErrorBadge(),
+            const SizedBox(height: 20),
             Text(
               title,
+              textAlign: TextAlign.center,
               style: const TextStyle(
                 color: AppTheme.onBackground,
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.3,
               ),
             ),
             const SizedBox(height: 8),
@@ -87,7 +106,8 @@ class CenteredErrorView extends StatelessWidget {
               message,
               style: const TextStyle(
                 color: AppTheme.onBackgroundMuted,
-                fontSize: 13,
+                fontSize: 14,
+                height: 1.4,
               ),
               textAlign: TextAlign.center,
               maxLines: 3,
@@ -140,18 +160,16 @@ class DetailPageErrorBody extends StatelessWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(
-                      Icons.error_outline_rounded,
-                      color: AppTheme.error,
-                      size: 48,
-                    ),
-                    const SizedBox(height: 16),
+                    const _ErrorBadge(),
+                    const SizedBox(height: 20),
                     Text(
                       title,
+                      textAlign: TextAlign.center,
                       style: const TextStyle(
                         color: AppTheme.onBackground,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.3,
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -159,7 +177,8 @@ class DetailPageErrorBody extends StatelessWidget {
                       message,
                       style: const TextStyle(
                         color: AppTheme.onBackgroundMuted,
-                        fontSize: 13,
+                        fontSize: 14,
+                        height: 1.4,
                       ),
                       textAlign: TextAlign.center,
                       maxLines: 3,

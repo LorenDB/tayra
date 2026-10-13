@@ -1,5 +1,4 @@
 import 'package:tayra/core/analytics/analytics.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,6 +7,7 @@ import 'package:tayra/core/easter_eggs/super_sonic_aura.dart';
 import 'package:tayra/core/easter_eggs/super_sonic_ids.dart';
 import 'package:tayra/core/theme/app_theme.dart';
 import 'package:tayra/core/theme/palette_provider.dart';
+import 'package:tayra/core/widgets/cover_art.dart';
 import 'package:tayra/features/player/play_control_button.dart';
 import 'package:tayra/features/player/player_provider.dart';
 
@@ -85,135 +85,123 @@ class MiniPlayer extends ConsumerWidget {
           ref.read(playerProvider.notifier).skipNext();
         }
       },
-      child: Container(
-        height: 64,
-        decoration: BoxDecoration(
-          color: AppTheme.surfaceContainer,
-          border: Border(top: BorderSide(color: AppTheme.divider, width: 0.5)),
-        ),
-        child: Column(
-          children: [
-            // Progress bar in its own widget — updates 5x/sec without
-            // rebuilding the track-info and controls below.
-            _MiniPlayerProgressBar(
-              accentColor: accentColor,
-              gradientSecondColor: gradientSecondColor,
+      // Floating card tinted by the artwork, with the progress line along
+      // its bottom edge.
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(8, 8, 8, 2),
+        child: Container(
+          height: 60,
+          decoration: BoxDecoration(
+            color: Color.alphaBlend(
+              accentColor.withValues(alpha: 0.22),
+              AppTheme.surfaceContainerHigh,
             ),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Row(
-                  children: [
-                    // Album art
-                    SuperSonicAura(
-                      active: superSonicActive,
-                      glowPadding: superSonicActive ? 5 : 0,
-                      artRadius: 6,
-                      canvasOverflow: 18,
-                      child: Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(6),
-                          color: AppTheme.surfaceContainerHigh,
+            borderRadius: BorderRadius.circular(AppTheme.radiusMedium),
+          ),
+          child: Column(
+            children: [
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 8, right: 6),
+                  child: Row(
+                    children: [
+                      // Album art
+                      SuperSonicAura(
+                        active: superSonicActive,
+                        glowPadding: superSonicActive ? 5 : 0,
+                        artRadius: 8,
+                        canvasOverflow: 18,
+                        child: CoverArtWidget(
+                          imageUrl: track.coverUrl,
+                          size: 44,
+                          borderRadius: 8,
                         ),
-                        clipBehavior: Clip.antiAlias,
-                        child:
-                            track.coverUrl != null
-                                ? CachedNetworkImage(
-                                  imageUrl: track.coverUrl!,
-                                  fit: BoxFit.cover,
-                                  placeholder:
-                                      (context, url) => const Icon(
-                                        Icons.album,
-                                        color: AppTheme.onBackgroundSubtle,
-                                        size: 24,
-                                      ),
-                                  errorWidget:
-                                      (context, url, error) => const Icon(
-                                        Icons.album,
-                                        color: AppTheme.onBackgroundSubtle,
-                                        size: 24,
-                                      ),
-                                )
-                                : const Icon(
-                                  Icons.album,
-                                  color: AppTheme.onBackgroundSubtle,
-                                  size: 24,
-                                ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    // Track info
-                    Expanded(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            track.title,
-                            style: const TextStyle(
-                              color: AppTheme.onBackground,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
+                      const SizedBox(width: 12),
+                      // Track info
+                      Expanded(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              track.title,
+                              style: const TextStyle(
+                                color: AppTheme.onBackground,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            track.artistName,
-                            style: const TextStyle(
-                              color: AppTheme.onBackgroundMuted,
-                              fontSize: 11,
+                            const SizedBox(height: 2),
+                            Text(
+                              track.artistName,
+                              style: const TextStyle(
+                                color: AppTheme.onBackgroundMuted,
+                                fontSize: 12,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                    // Controls
-                    IconButton(
-                      icon: const Icon(Icons.skip_previous_rounded, size: 28),
-                      color:
-                          canSkipPrevious
-                              ? AppTheme.onBackground
-                              : AppTheme.onBackgroundSubtle,
-                      tooltip: 'Previous',
-                      onPressed:
-                          canSkipPrevious
-                              ? () =>
-                                  ref
-                                      .read(playerProvider.notifier)
-                                      .skipPrevious()
-                              : null,
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(minWidth: 36),
-                    ),
-                    const PlaybackPlayButton(
-                      variant: PlaybackPlayButtonVariant.mini,
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.skip_next_rounded, size: 28),
-                      color:
-                          hasNext
-                              ? AppTheme.onBackground
-                              : AppTheme.onBackgroundSubtle,
-                      tooltip: 'Next',
-                      onPressed:
-                          hasNext
-                              ? () =>
-                                  ref.read(playerProvider.notifier).skipNext()
-                              : null,
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(minWidth: 36),
-                    ),
-                  ],
+                      // Controls
+                      IconButton(
+                        icon: const Icon(Icons.skip_previous_rounded, size: 28),
+                        color:
+                            canSkipPrevious
+                                ? AppTheme.onBackground
+                                : AppTheme.onBackgroundSubtle,
+                        tooltip: 'Previous',
+                        onPressed:
+                            canSkipPrevious
+                                ? () =>
+                                    ref
+                                        .read(playerProvider.notifier)
+                                        .skipPrevious()
+                                : null,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(minWidth: 36),
+                      ),
+                      const PlaybackPlayButton(
+                        variant: PlaybackPlayButtonVariant.mini,
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.skip_next_rounded, size: 28),
+                        color:
+                            hasNext
+                                ? AppTheme.onBackground
+                                : AppTheme.onBackgroundSubtle,
+                        tooltip: 'Next',
+                        onPressed:
+                            hasNext
+                                ? () =>
+                                    ref.read(playerProvider.notifier).skipNext()
+                                : null,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(minWidth: 36),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-          ],
+              // Progress bar in its own widget — updates 5x/sec without
+              // rebuilding the track-info and controls above.
+              // Clip only the bar to the card's corners; clipping the whole
+              // card would cut off the art's aura.
+              ClipRRect(
+                borderRadius: const BorderRadius.vertical(
+                  bottom: Radius.circular(AppTheme.radiusMedium),
+                ),
+                child: _MiniPlayerProgressBar(
+                  accentColor: accentColor,
+                  gradientSecondColor: gradientSecondColor,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -237,14 +225,14 @@ class _MiniPlayerProgressBar extends ConsumerWidget {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        const barHeight = 2.0;
+        const barHeight = 3.0;
         final filledWidth = constraints.maxWidth * progress.clamp(0.0, 1.0);
         return SizedBox(
           height: barHeight,
           width: constraints.maxWidth,
           child: Stack(
             children: [
-              Container(height: barHeight, color: Colors.transparent),
+              Container(height: barHeight, color: AppTheme.glassFillStrong),
               Container(
                 height: barHeight,
                 width: filledWidth,
