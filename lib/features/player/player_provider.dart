@@ -820,6 +820,14 @@ final audioHandlerProvider = Provider<FunkwhaleAudioHandler>((ref) {
   );
 });
 
+/// Android resource used as the playback notification's small icon.
+///
+/// Android draws it from the alpha channel only, so this has to be the
+/// single-colour glyph rather than the launcher icon. audio_service resolves it
+/// by name at runtime: it must also be listed in `res/raw/keep.xml`, or the
+/// resource shrinker strips it from release builds.
+const androidNotificationIconResource = 'drawable/ic_stat_tayra';
+
 /// Initialize the audio handler. Call once at app startup before runApp.
 Future<FunkwhaleAudioHandler> initAudioHandler() async {
   final handler = await AudioService.init(
@@ -829,7 +837,7 @@ Future<FunkwhaleAudioHandler> initAudioHandler() async {
       androidNotificationChannelName: 'Tayra Playback',
       androidNotificationOngoing: false,
       androidStopForegroundOnPause: false,
-      androidNotificationIcon: 'mipmap/ic_launcher',
+      androidNotificationIcon: androidNotificationIconResource,
       androidBrowsableRootExtras: {
         AndroidContentStyle.supportedKey: true,
         AndroidContentStyle.browsableHintKey:

@@ -6,15 +6,25 @@ class LogoWidget extends StatelessWidget {
 
   const LogoWidget({super.key, this.size = 80, this.borderRadius = 20});
 
+  /// Full tile: the head with the body sweeping in from the corner.
+  static const tileAsset = 'assets/tayra.png';
+
+  /// Tighter crop on the head, which stays legible when the logo is tiny.
+  static const smallAsset = 'assets/tayra-small.png';
+
+  /// Largest logical size that still gets [smallAsset].
+  static const smallSizeThreshold = 32.0;
+
   @override
   Widget build(BuildContext context) {
     return ClipRRect(
       borderRadius: BorderRadius.circular(borderRadius),
       child: Image.asset(
-        'assets/tayra.jpg',
+        size <= smallSizeThreshold ? smallAsset : tileAsset,
         width: size,
         height: size,
         fit: BoxFit.cover,
+        filterQuality: FilterQuality.medium,
         errorBuilder: (context, error, stackTrace) {
           return Container(
             width: size,

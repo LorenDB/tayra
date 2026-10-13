@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-labelledby="title">
+  <title id="title">Tayra</title>
+  <!--
+    Master artwork for every Tayra icon. Regenerate the platform icons with
+    tool/render_icons.sh after editing.
+
+    The canvas is the 1024 px app tile. The body and the background carry on
+    past the left and bottom edges so the same art can be re-framed: the Android
+    adaptive foreground and the maskable web icon show more of it, the
+    small-size icons crop in on the head.
+  -->
+  <defs>
+    <linearGradient id="coat" gradientUnits="userSpaceOnUse" x1="62" y1="836" x2="599" y2="309">
+      <stop offset="0" stop-color="#098af0"/>
+      <stop offset=".53" stop-color="#0d9df4"/>
+      <stop offset="1" stop-color="#0db4fa"/>
+    </linearGradient>
+    <linearGradient id="throat" gradientUnits="userSpaceOnUse" x1="20" y1="934" x2="439" y2="349">
+      <stop offset="0" stop-color="#cbdcee"/>
+      <stop offset="1" stop-color="#fff"/>
+    </linearGradient>
+    <linearGradient id="shade" gradientUnits="userSpaceOnUse" x1="473" y1="613" x2="373" y2="1042">
+      <stop offset="0" stop-color="#051526"/>
+      <stop offset=".2" stop-color="#06233d"/>
+      <stop offset=".45" stop-color="#072b4e"/>
+      <stop offset="1" stop-color="#072b4e"/>
+    </linearGradient>
+    <linearGradient id="tile" gradientUnits="userSpaceOnUse" x1="760" y1="0" x2="260" y2="1024">
+      <stop offset="0" stop-color="#0e2742"/>
+      <stop offset="1" stop-color="#050d17"/>
+    </linearGradient>
+  </defs>
+
+  <rect id="background" x="-256" y="-256" width="1536" height="1536" fill="url(#tile)"/>
+
+  <g id="mark">
+    <!-- Coat: the whole silhouette, with the eye cut out. -->
+    <path fill="url(#coat)" fill-rule="evenodd" d="
+      M-300 1324L-300 872
+      C-206 838 -72.9 721.7 0 653.2
+      C13.3 640.7 39.5 612.5 73.3 565.3
+      C130.8 484.7 199.8 377.2 311.8 311.9
+      C314.8 316.6 310.4 353.9 350.3 415.5L371.1 388
+      C369.6 383.4 357.7 363.5 350.8 339.5
+      C341.3 306.5 345.7 269.4 367.7 248.4
+      C380.9 235.7 395.3 232.4 409 233.2
+      C436.8 234.9 452.4 254.6 455.7 254.3
+      C461.5 253.6 484.8 249 509.6 246.5
+      C542.8 243.3 575.7 244.4 594.5 246.9
+      C651.6 254.6 687.8 265.8 740 311.9
+      C750.9 321.5 770 344.7 793.4 352.8
+      C863.9 376.9 867.9 372.2 880.5 379.3
+      C880.5 379.3 889.8 380 895.3 392.6
+      C902.5 408.7 891 449.3 884.4 467.6
+      C873.2 498.6 856.8 527.5 831.4 551.8
+      C780.9 600.2 722.3 605.7 681.9 622
+      C583.9 661.5 538.2 739.1 510.4 832.7
+      C506.1 847 477.1 968.8 447.5 1024L286.4 1324Z
+      M629.9 376.9
+      C632 380.1 696.3 386.2 707.2 380.1
+      C687.1 341.4 663.7 350.4 629.9 376.9Z"/>
+
+    <!-- Shaded underside of the neck. Its left edge tucks under the throat. -->
+    <path fill="url(#shade)" d="
+      M575 570L566 590.6
+      C472.7 825.2 461.8 945.2 419.5 1024L258.4 1324L0 1324L130 1024L200 900L300 740L400 620L520 560Z"/>
+
+    <!-- Throat patch -->
+    <path fill="url(#throat)" d="
+      M-300 1324L-300 1100
+      C-212 1053 -87.5 980.2 0 931.7
+      C190.8 825.9 213.8 612.5 401.1 483.5
+      C454.6 446.7 522.1 416.1 589.7 407.5
+      C600 406.2 610.8 404.8 620.4 407.3
+      C626.4 408.8 645.1 440.3 677.6 438.5
+      C716.4 436.4 717 401.9 767.4 403.1
+      C796.6 403.9 819.9 406.3 828.3 408.5
+      C832.2 409.5 838.9 416 843.5 421.2
+      C846.6 424.6 857.7 437.7 858.6 442.6
+      C859.3 446 853 460.3 849.7 467.6
+      C824.3 522.7 753.5 546.8 725.9 552.9
+      C703 558 680 560.7 656.5 564
+      C579.6 574.7 506.1 612.3 453.4 665.5
+      C373.7 746 347.9 835 311.3 924.9
+      C281.4 998.1 270 1012.9 265.5 1024L143.8 1324Z"/>
+  </g>
+</svg>
