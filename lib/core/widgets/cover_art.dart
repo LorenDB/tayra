@@ -52,6 +52,7 @@ class _CoverArtWidgetState extends ConsumerState<CoverArtWidget> {
   /// Local filesystem path when offline cache has the cover (native only).
   String? _localPath;
   String? _resolvedForUrl;
+  String? _localFailedForUrl;
   int _resolveGen = 0;
 
   @override
@@ -67,6 +68,7 @@ class _CoverArtWidgetState extends ConsumerState<CoverArtWidget> {
         oldWidget.cacheKey != widget.cacheKey) {
       _localPath = null;
       _resolvedForUrl = null;
+      _localFailedForUrl = null;
       _resolveLocalFile();
     }
   }
@@ -128,7 +130,15 @@ class _CoverArtWidgetState extends ConsumerState<CoverArtWidget> {
     final decodePx = (widget.size * dpr).round().clamp(32, 512);
 
     final url = widget.imageUrl;
-    final localPath = (_resolvedForUrl == url) ? _localPath : null;
+    final isNetworkUrl =
+        url != null &&
+        url.isNotEmpty &&
+        !url.startsWith('file://') &&
+        !url.startsWith('/');
+    final localPath =
+        (_resolvedForUrl == url && _localFailedForUrl != url)
+            ? _localPath
+            : null;
 
     final placeholder = _Placeholder(
       size: widget.size,
@@ -151,7 +161,24 @@ class _CoverArtWidgetState extends ConsumerState<CoverArtWidget> {
                 width: widget.size,
                 height: widget.size,
                 decodePx: decodePx,
-                errorBuilder: (context, error, stackTrace) => placeholder,
+                errorBuilder: (context, error, stackTrace) {
+                  if (isNetworkUrl && _localFailedForUrl != url) {
+                    // Evict the unreadable local file and fall back to network.
+                    _localFailedForUrl = url;
+                    ref
+                        .read(audioCacheServiceProvider)
+                        .deleteCachedCoverArt(url);
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (mounted && widget.imageUrl == url) {
+                        setState(() {
+                          _localPath = null;
+                          _resolvedForUrl = null;
+                        });
+                      }
+                    });
+                  }
+                  return placeholder;
+                },
               )
               : (url != null && url.isNotEmpty)
               ? Image(

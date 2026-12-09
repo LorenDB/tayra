@@ -9,6 +9,7 @@ import 'package:tayra/core/api/api_client.dart';
 import 'package:tayra/core/api/api_utils.dart';
 import 'package:tayra/core/api/models.dart';
 import 'package:tayra/core/cache/cache_database.dart';
+import 'package:tayra/core/cache/image_integrity.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tayra/core/analytics/analytics.dart';
 
@@ -135,6 +136,18 @@ class CacheManager {
   /// the code that tracks "which tracks are downloaded" in memory.
   Stream<int> get removedAudioTrackIds => _removedAudioTrackIds.stream;
 
+  /// Monotonic counter for staging temp filenames during atomic [putFile].
+  int _putFileSeq = 0;
+
+  /// Incremented whenever [clearAll] runs so downstream services (such as
+  /// [AudioCacheService]) can discard stale in-memory path memos.
+  int _clearGeneration = 0;
+  int get clearGeneration => _clearGeneration;
+
+  /// Optional cache root directory override for unit tests.
+  @visibleForTesting
+  Directory? debugCacheRootDir;
+
   // Singleton pattern
   CacheManager._();
   static final CacheManager instance = CacheManager._();
@@ -163,6 +176,14 @@ class CacheManager {
       await reconcileAudioFiles();
     } catch (e) {
       debugPrint('CacheManager: reconcileAudioFiles failed: $e');
+    }
+    // Purge legacy hashCode-keyed cover art (which may include corrupted JPEGs
+    // from the pre-fix temp-file race), stale staging files, and any corrupt
+    // or orphaned cover files on disk.
+    try {
+      await reconcileAndValidateCoverArt();
+    } catch (e) {
+      debugPrint('CacheManager: reconcileAndValidateCoverArt failed: $e');
     }
     // After reconciling files that may have been left on disk, ensure the
     // cache size limits are enforced. This handles the case where files
@@ -422,8 +443,24 @@ class CacheManager {
     // unexpected temp directory that shares the same cache root).
     await Directory(p.dirname(destPath)).create(recursive: true);
 
-    // Copy file to cache directory
-    final destFile = await sourceFile.copy(destPath);
+    // Stage into a unique sibling temp file and atomically rename into place
+    // so concurrent readers or mid-write crashes never observe a truncated
+    // file at destPath.
+    final stagingPath = p.join(
+      cacheDir.path,
+      '.$filename.${++_putFileSeq}.${DateTime.now().microsecondsSinceEpoch}.tmp',
+    );
+    final stagingFile = File(stagingPath);
+    late final File destFile;
+    try {
+      await sourceFile.copy(stagingPath);
+      destFile = await stagingFile.rename(destPath);
+    } catch (_) {
+      try {
+        if (await stagingFile.exists()) await stagingFile.delete();
+      } catch (_) {}
+      rethrow;
+    }
     final sizeBytes = await destFile.length();
     final now = DateTime.now().millisecondsSinceEpoch;
 
@@ -1179,7 +1216,7 @@ class CacheManager {
 
     final db = await _db.database;
 
-    // Delete all files
+    // Delete all files tracked in the DB
     final fileResults = await db.query('cache_files');
     for (final row in fileResults) {
       final filePath = row['file_path'] as String;
@@ -1188,6 +1225,20 @@ class CacheManager {
         await file.delete();
       }
     }
+
+    // Also wipe any orphaned/staging files remaining in the coverArt directory.
+    try {
+      final coverDir = await _getCacheDir(FileType.coverArt);
+      if (await coverDir.exists()) {
+        for (final entity in coverDir.listSync()) {
+          if (entity is File) {
+            try {
+              await entity.delete();
+            } catch (_) {}
+          }
+        }
+      }
+    } catch (_) {}
 
     // Clear cache tables
     await db.delete('cache_metadata');
@@ -1202,6 +1253,8 @@ class CacheManager {
       // the next sign-in would show them and sync them up as its own.
       await db.delete('podcast_episode_progress');
     }
+
+    _clearGeneration++;
   }
 
   /// Clear only audio files
@@ -1376,7 +1429,7 @@ class CacheManager {
 
   /// Get cache directory for a specific file type
   Future<Directory> _getCacheDir(FileType type) async {
-    final appDir = await getApplicationCacheDirectory();
+    final appDir = debugCacheRootDir ?? await getApplicationCacheDirectory();
     final dir = Directory(p.join(appDir.path, type.name));
     if (!await dir.exists()) {
       await dir.create(recursive: true);
@@ -1464,6 +1517,13 @@ class CacheManager {
 
     for (final file in files) {
       final name = p.basename(file.path);
+      // Clean up stale atomic-write staging files left behind by a crash.
+      if (name.endsWith('.tmp')) {
+        try {
+          await file.delete();
+        } catch (_) {}
+        continue;
+      }
       // Expect filenames like 'audio_<id>.<ext>'
       if (!name.startsWith('audio_')) continue;
       final key = p.basenameWithoutExtension(name); // audio_<id>
@@ -1499,6 +1559,80 @@ class CacheManager {
         );
       }
     }
+  }
+
+  /// `cover_v2_` keys and 40-hex SHA-1 `cover_` keys are stable content hashes.
+  /// Older `cover_<hashCode>` keys are not: [String.hashCode] is 30 bits and
+  /// can change across Dart versions.
+  static bool _isStableCoverCacheKey(String key) {
+    if (key.startsWith('cover_v2_')) return true;
+    const prefix = 'cover_';
+    if (key.length != prefix.length + 40 || !key.startsWith(prefix)) {
+      return false;
+    }
+    for (var i = prefix.length; i < key.length; i++) {
+      final c = key.codeUnitAt(i);
+      final isHex = (c >= 0x30 && c <= 0x39) || (c >= 0x61 && c <= 0x66);
+      if (!isHex) return false;
+    }
+    return true;
+  }
+
+  /// Validate cached cover art files on disk and purge:
+  /// 1. Unstable pre-hash keys (anything that is not `cover_v2_` or a 40-hex
+  ///    SHA-1 `cover_` key), even when the bytes look like a valid image.
+  ///    Those keys came from [String.hashCode] and can alias two URLs onto
+  ///    one file.
+  /// 2. `cover_v2_` and SHA-1 cover files that are missing or fail structural
+  ///    image validation (truncated/corrupted JPEG/PNG/WebP/GIF).
+  /// 3. Any orphaned or leftover `.tmp` files in the `coverArt/` directory.
+  Future<int> reconcileAndValidateCoverArt() async {
+    if (kIsWeb) return 0;
+    final db = await _db.database;
+    final coverDir = await _getCacheDir(FileType.coverArt);
+    var removedCount = 0;
+
+    final rows = await db.query(
+      'cache_files',
+      columns: ['cache_key', 'file_path'],
+      where: 'file_type = ?',
+      whereArgs: [FileType.coverArt.name],
+    );
+
+    final validPaths = <String>{};
+    for (final row in rows) {
+      final key = row['cache_key'] as String;
+      final filePath = row['file_path'] as String;
+      final file = File(filePath);
+
+      final valid = _isStableCoverCacheKey(key) && await isValidImageFile(file);
+      if (!valid) {
+        await deleteFile(key);
+        removedCount++;
+      } else {
+        validPaths.add(filePath);
+      }
+    }
+
+    // Delete orphaned files and stale `.tmp` staging files in coverArt/.
+    if (await coverDir.exists()) {
+      for (final entity in coverDir.listSync()) {
+        if (entity is! File) continue;
+        if (!validPaths.contains(entity.path)) {
+          try {
+            await entity.delete();
+            removedCount++;
+          } catch (_) {}
+        }
+      }
+    }
+
+    if (removedCount > 0) {
+      debugPrint(
+        'CacheManager: purged $removedCount invalid/legacy cover art files',
+      );
+    }
+    return removedCount;
   }
 
   /// Enforce cache size limits using LRU eviction

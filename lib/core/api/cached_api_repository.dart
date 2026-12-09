@@ -309,10 +309,11 @@ class CachedFunkwhaleApi {
     return a == b;
   }
 
-  /// Kick off background cover-art downloads for a list of URLs (nulls ignored).
+  /// Kick off background cover-art downloads for a deduplicated list of URLs.
   void _scheduleCoverCaching(List<String?> urls) {
+    final seen = <String>{};
     for (final url in urls) {
-      if (url != null && url.isNotEmpty) {
+      if (url != null && url.isNotEmpty && seen.add(url)) {
         _audioCache.cacheCoverArt(url).catchError((Object e) {
           debugPrint('CachedFunkwhaleApi: cover art cache failed for $url: $e');
           return null;

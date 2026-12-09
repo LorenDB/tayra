@@ -9,18 +9,19 @@ void main() {
   final service = AudioCacheService(CacheManager.instance);
   tearDownAll(service.dispose);
 
-  test('the key is a SHA-1 of path and query', () {
+  test('the key is a SHA-256 prefix of path and query', () {
     // A content hash is the same on every platform and Dart release, which
     // String.hashCode (the old key) does not promise.
     const url = 'https://pod.example/media/attachments/ab/cd/cover.jpg';
-    final expected = sha1.convert(
-      utf8.encode('/media/attachments/ab/cd/cover.jpg'),
-    );
+    final digest =
+        sha256
+            .convert(utf8.encode('/media/attachments/ab/cd/cover.jpg'))
+            .toString();
 
-    expect(service.coverCacheKey(url), 'cover_$expected');
+    expect(service.coverCacheKey(url), 'cover_v2_${digest.substring(0, 32)}');
     expect(
       service.coverCacheKey(url),
-      matches(RegExp(r'^cover_[0-9a-f]{40}$')),
+      matches(RegExp(r'^cover_v2_[0-9a-f]{32}$')),
     );
   });
 

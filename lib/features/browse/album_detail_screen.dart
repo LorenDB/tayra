@@ -663,6 +663,8 @@ class _AlbumHeader extends ConsumerWidget {
                   for (final url in coverUrls) {
                     await CachedNetworkImage.evictFromCache(url);
                   }
+                  // Drop decoded local/network cover frames from RAM too
+                  PaintingBinding.instance.imageCache.clear();
 
                   // Delete album metadata
                   await mgr.deleteMetadata('album_${album.id}');

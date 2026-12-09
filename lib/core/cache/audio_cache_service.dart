@@ -10,6 +10,7 @@ import 'package:tayra/core/api/http_client_factory.dart';
 import 'package:tayra/core/api/models.dart';
 import 'package:tayra/core/audio/audio_quality.dart';
 import 'package:tayra/core/cache/cache_manager.dart';
+import 'package:tayra/core/cache/image_integrity.dart';
 
 /// Service for caching audio files and cover art
 class AudioCacheService {
@@ -18,14 +19,18 @@ class AudioCacheService {
   /// Dedicated Dio instance for file downloads — no receive timeout so that
   /// large audio files (which can take several minutes on slow connections)
   /// are not incorrectly aborted.
-  final Dio _dio = createDio(
-    BaseOptions(
-      connectTimeout: const Duration(seconds: 30),
-      // No receiveTimeout: audio files can be very large and take a long
-      // time to download. The shared dioProvider sets receiveTimeout=30s
-      // which silently killed every background cache download.
-    ),
-  );
+  final Dio _dio;
+
+  /// Temp directory provider (injectable for unit tests).
+  final Future<Directory> Function() _getTempDir;
+
+  /// Monotonic counter ensuring concurrent downloads never collide on temp
+  /// filenames, even when multiple requests start in the same millisecond.
+  int _tempFileSeq = 0;
+
+  /// Tracks [CacheManager.clearGeneration] so [_coverPathMemory] is cleared
+  /// whenever the underlying cache is wiped.
+  int _seenClearGeneration = 0;
 
   /// In-flight audio downloads by cache key. Concurrent callers share the same
   /// future instead of returning null and treating a race as failure.
@@ -41,7 +46,25 @@ class AudioCacheService {
   /// download rather than missing art until a later rebuild.
   final Map<String, Future<File?>> _coverFutures = {};
 
-  AudioCacheService(this._cache);
+  /// Prefix for SHA-256 cover art cache keys.
+  static const String coverKeyPrefix = 'cover_v2_';
+
+  AudioCacheService(
+    this._cache, {
+    @visibleForTesting Dio? dio,
+    @visibleForTesting Future<Directory> Function()? tempDirProvider,
+  }) : _dio =
+           dio ??
+           createDio(
+             BaseOptions(
+               connectTimeout: const Duration(seconds: 30),
+               // No receiveTimeout: audio files can be very large and take a
+               // long time to download. Cover art downloads override this with
+               // a per-request receiveTimeout.
+             ),
+           ),
+       _getTempDir = tempDirProvider ?? getTemporaryDirectory,
+       _seenClearGeneration = _cache.clearGeneration;
 
   Future<void> _acquireCoverSlot() async {
     if (_activeCoverDownloads < _maxConcurrentCoverDownloads) {
@@ -51,18 +74,23 @@ class AudioCacheService {
     final waiter = Completer<void>();
     _coverWaiters.add(waiter);
     await waiter.future;
-    _activeCoverDownloads++;
+    // Slot ownership was transferred directly by _releaseCoverSlot().
   }
 
   void _releaseCoverSlot() {
+    while (_coverWaiters.isNotEmpty) {
+      final next = _coverWaiters.removeAt(0);
+      if (!next.isCompleted) {
+        // Hand off the active slot directly to the queued waiter so another
+        // caller cannot slip in between decrement and microtask resume.
+        next.complete();
+        return;
+      }
+    }
     _activeCoverDownloads = (_activeCoverDownloads - 1).clamp(
       0,
       _maxConcurrentCoverDownloads,
     );
-    if (_coverWaiters.isNotEmpty) {
-      final next = _coverWaiters.removeAt(0);
-      if (!next.isCompleted) next.complete();
-    }
   }
 
   /// Release resources. Call when the service is no longer needed.
@@ -135,13 +163,14 @@ class AudioCacheService {
       final existing = await _cache.getFile(key);
       if (existing != null) return existing;
 
-      // Create temp file to download to
-      final tempDir = await getTemporaryDirectory();
+      // Create a strictly unique temp file to download to
+      final tempDir = await _getTempDir();
       final ext = _audioExtension(track, quality: quality);
+      final seq = ++_tempFileSeq;
       final tempPath = p.join(
         tempDir.path,
         'download_audio_${track.id}_${quality.cacheKeySegment}_'
-        '${DateTime.now().millisecondsSinceEpoch}$ext',
+        '${seq}_${DateTime.now().microsecondsSinceEpoch}$ext',
       );
       tempFile = File(tempPath);
 
@@ -218,12 +247,23 @@ class AudioCacheService {
   /// miss (so we do not keep probing).
   final Map<String, String?> _coverPathMemory = {};
 
-  /// Get cached cover art file, or null if not cached.
+  void _syncClearGeneration() {
+    final gen = _cache.clearGeneration;
+    if (gen != _seenClearGeneration) {
+      _seenClearGeneration = gen;
+      _coverPathMemory.clear();
+    }
+  }
+
+  /// Get cached cover art file, or null if not cached or corrupted.
   ///
   /// Results are memoized in-process for the lifetime of this service so
   /// dense grids (e.g. offline albums) do not re-query SQLite per rebuild.
+  /// On the first disk read per URL in this session, validates image integrity
+  /// and automatically evicts truncated/corrupted files.
   Future<File?> getCachedCoverArt(String coverUrl) async {
     if (coverUrl.isEmpty) return null;
+    _syncClearGeneration();
     if (_coverPathMemory.containsKey(coverUrl)) {
       final path = _coverPathMemory[coverUrl];
       if (path == null) return null;
@@ -231,12 +271,21 @@ class AudioCacheService {
       if (await file.exists()) return file;
       _coverPathMemory.remove(coverUrl);
     }
-    final file =
-        await _cache.getFile(coverCacheKey(coverUrl)) ??
-        // Covers cached before keys became content hashes.
-        await _cache.getFile(legacyCoverCacheKey(coverUrl));
-    _coverPathMemory[coverUrl] = file?.path;
-    return file;
+    for (final key in _coverLookupKeys(coverUrl)) {
+      final candidate = await _cache.getFile(key);
+      if (candidate == null) continue;
+      if (!await isValidImageFile(candidate)) {
+        debugPrint(
+          'AudioCacheService: evicting corrupted cached cover art for $coverUrl',
+        );
+        await _cache.deleteFile(key);
+        continue;
+      }
+      _coverPathMemory[coverUrl] = candidate.path;
+      return candidate;
+    }
+    _coverPathMemory[coverUrl] = null;
+    return null;
   }
 
   /// Download and cache cover art.
@@ -270,20 +319,61 @@ class AudioCacheService {
         final existingAfterWait = await getCachedCoverArt(coverUrl);
         if (existingAfterWait != null) return existingAfterWait;
 
-        // Create temp file to download to
-        final tempDir = await getTemporaryDirectory();
-        final extension =
-            p.extension(coverUrl).split('?').first; // Remove query params
+        // Create a strictly unique temp file so concurrent cover downloads
+        // (e.g. medium_square_crop + large_square_crop scheduled together)
+        // never write to the same path.
+        final tempDir = await _getTempDir();
+        final extension = _safeImageExtension(coverUrl);
+        final seq = ++_tempFileSeq;
         final tempPath = p.join(
           tempDir.path,
-          'download_cover_${DateTime.now().millisecondsSinceEpoch}$extension',
+          'download_cover_${seq}_${DateTime.now().microsecondsSinceEpoch}$extension',
         );
         tempFile = File(tempPath);
 
-        // Download the file
-        await _dio.download(coverUrl, tempPath);
+        // Download the file with a bounded receive timeout so a stalled
+        // connection cannot hold a cover slot indefinitely.
+        final response = await _dio.download(
+          coverUrl,
+          tempPath,
+          options: Options(receiveTimeout: const Duration(seconds: 30)),
+        );
 
-        // Cache the file
+        // Verify downloaded byte length matches Content-Length when uncompressed.
+        final contentEncoding =
+            response.headers.value(Headers.contentEncodingHeader)?.trim() ?? '';
+        final declaredLength = int.tryParse(
+          response.headers.value(Headers.contentLengthHeader) ?? '',
+        );
+        final actualLength = await tempFile.length();
+        if (actualLength <= 0) {
+          debugPrint(
+            'AudioCacheService: rejecting empty cover download for $coverUrl',
+          );
+          return null;
+        }
+        if (contentEncoding.isEmpty &&
+            declaredLength != null &&
+            declaredLength > 0 &&
+            actualLength != declaredLength) {
+          debugPrint(
+            'AudioCacheService: rejecting truncated cover download for '
+            '$coverUrl (got $actualLength of $declaredLength bytes)',
+          );
+          return null;
+        }
+
+        // Verify structural image integrity (catches truncated/corrupted JPEGs
+        // that native decoders silently render with gray blocks).
+        if (!await isValidImageFile(tempFile)) {
+          debugPrint(
+            'AudioCacheService: rejecting corrupt/invalid image for $coverUrl '
+            '($actualLength bytes)',
+          );
+          return null;
+        }
+
+        // Cache the file atomically.
         final key = coverCacheKey(coverUrl);
         await _cache.putFile(key, FileType.coverArt, tempFile);
 
@@ -308,6 +398,14 @@ class AudioCacheService {
     }
   }
 
+  /// Extract a safe, known image file extension from the URL's path component.
+  static String _safeImageExtension(String coverUrl) {
+    final path = Uri.tryParse(coverUrl)?.path ?? coverUrl.split('?').first;
+    final ext = p.extension(path).toLowerCase();
+    const allowed = {'.jpg', '.jpeg', '.png', '.webp', '.gif'};
+    return allowed.contains(ext) ? ext : '';
+  }
+
   /// Check if cover art is cached
   Future<bool> isCoverArtCached(String coverUrl) async {
     final file = await getCachedCoverArt(coverUrl);
@@ -317,6 +415,7 @@ class AudioCacheService {
   /// Invalidate the in-memory cover path entry after a successful download
   /// so subsequent [getCachedCoverArt] calls see the new file.
   void rememberCoverPath(String coverUrl, String? path) {
+    _syncClearGeneration();
     _coverPathMemory[coverUrl] = path;
   }
 
@@ -326,8 +425,9 @@ class AudioCacheService {
     if (coverUrl.isEmpty) return;
     _coverPathMemory.remove(coverUrl);
     _coverFutures.remove(coverUrl);
-    await _cache.deleteFile(coverCacheKey(coverUrl));
-    await _cache.deleteFile(legacyCoverCacheKey(coverUrl));
+    for (final key in _coverLookupKeys(coverUrl)) {
+      await _cache.deleteFile(key);
+    }
   }
 
   /// Derive a file extension for an audio track's temp download file.
@@ -361,24 +461,38 @@ class AudioCacheService {
     return mimeToExt[baseType] ?? '.mp3';
   }
 
-  /// Get cache key for a cover URL.
+  /// Cache key for a cover URL.
   ///
   /// Funkwhale cover URLs often use a generic filename like `cover.jpg` and
-  /// may include query parameters to request resized variants.  Use the
-  /// full path _and_ query string when present so different thumbnail
-  /// sizes get separate cache keys instead of colliding.
-  ///
-  /// The key is a SHA-1 of that string. [String.hashCode] is only 30 bits
-  /// wide in the VM (so a few thousand covers already risk two URLs sharing
-  /// a file) and is not guaranteed to stay the same across Dart releases.
+  /// may include query parameters to request resized variants. The key is a
+  /// 128-bit SHA-256 prefix of path + query so different thumbnail sizes
+  /// never collide and the key stays stable across Dart versions.
   String coverCacheKey(String url) {
+    final digest = sha256.convert(utf8.encode(_coverKeySource(url))).toString();
+    return '$coverKeyPrefix${digest.substring(0, 32)}';
+  }
+
+  /// Keys checked on read, newest format first.
+  ///
+  /// [coverCacheKey] is what new downloads write. The SHA-1 `cover_` key is
+  /// the previous stable format and is kept when the file is a valid image.
+  /// [legacyCoverCacheKey] is the old [String.hashCode] format: still read
+  /// until startup reconciliation removes it, and always deleted with the
+  /// newer keys.
+  List<String> _coverLookupKeys(String url) => [
+    coverCacheKey(url),
+    _sha1CoverCacheKey(url),
+    legacyCoverCacheKey(url),
+  ];
+
+  /// SHA-1 `cover_` keys written before [coverCacheKey] moved to `cover_v2_`.
+  String _sha1CoverCacheKey(String url) {
     final digest = sha1.convert(utf8.encode(_coverKeySource(url)));
     return 'cover_$digest';
   }
 
-  /// Key format used before [coverCacheKey] became a content hash. Only read
-  /// (and deleted), never written, so covers cached by earlier versions keep
-  /// working offline.
+  /// `String.hashCode` key format from before cover keys became a content
+  /// hash. Only read and deleted, never written.
   @visibleForTesting
   String legacyCoverCacheKey(String url) {
     return 'cover_${_coverKeySource(url).hashCode.toRadixString(16)}';
@@ -403,12 +517,7 @@ class AudioCacheService {
         final streamUrl = getStreamUrl(track.listenUrl!);
         // Fire and forget — don't await (default high quality ladder).
         unawaited(
-          cacheAudio(
-            track,
-            streamUrl,
-            authHeaders,
-            quality: AudioQuality.high,
-          ),
+          cacheAudio(track, streamUrl, authHeaders, quality: AudioQuality.high),
         );
       }
     }
