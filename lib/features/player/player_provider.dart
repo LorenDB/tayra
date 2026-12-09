@@ -2120,14 +2120,12 @@ class PlayerNotifier extends Notifier<PlayerState> {
   bool get _isGaplessEnabled =>
       !AppPlatform.isWeb && ref.read(settingsProvider).gaplessPlayback;
 
-  /// Silence the current HTML audio without disposing the just_audio
+  /// Pause the current HTML audio without disposing the just_audio
   /// platform player.
   ///
-  /// [AudioPlayer.stop] calls `_setPlatformActive(false)`, which tears down
-  /// the `<audio>` element. A subsequent `play()` then races that removal
-  /// and Chrome rejects it with AbortError ("media was removed from the
-  /// document"). [pause] keeps the same element so [setAudioSource] can
-  /// swap the URL in place.
+  /// Used to mute immediately while the next stream URL is resolved.
+  /// The actual source swap happens in [_replaceSingleAudioSource], which
+  /// must [AudioPlayer.stop] on web — pause alone is not enough (see there).
   Future<void> _silenceWebAudio() async {
     if (!AppPlatform.isWeb) return;
     try {
@@ -2182,9 +2180,19 @@ class PlayerNotifier extends Notifier<PlayerState> {
     }
   }
 
-  /// Replace the player's single audio source, pausing any previous
-  /// playback first on web so the HTMLAudioElement does not keep the
-  /// first track's audio after the UI advances.
+  /// Replace the player's single audio source.
+  ///
+  /// On web this **stops** (not just pauses) first. just_audio_web caches
+  /// [ConcatenatingAudioSource] players by the [AudioPlayer]'s stable
+  /// playlist id. [AudioPlayer.setAudioSource] reuses that id with new
+  /// children, but the web plugin keeps the first child's URI and skips
+  /// the `<audio>` reload — so the UI advances while the first track
+  /// keeps playing. [AudioPlayer.stop] disposes the platform player and
+  /// that cache; the next [setAudioSource] binds a fresh element.
+  ///
+  /// Do not `await play()` across this teardown — on web that future
+  /// lasts the whole track and races the disposed element. Use
+  /// [_startPlayback] instead.
   Future<void> _replaceSingleAudioSource(
     AudioSource source, {
     Duration? initialPosition,
@@ -2192,7 +2200,15 @@ class PlayerNotifier extends Notifier<PlayerState> {
     final player = _handler.audioPlayer;
     // Always clear multi-source / gapless state for single-track loads.
     _retireGaplessPlaylist();
-    await _silenceWebAudio();
+    if (AppPlatform.isWeb) {
+      try {
+        await player.stop();
+      } catch (_) {}
+      // Let Chrome finish dropping the previous <audio> before we create
+      // a new one. Otherwise play() can race the teardown and reject
+      // with AbortError ("media was removed from the document").
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
     await player.setAudioSource(source, initialPosition: initialPosition);
   }
 
@@ -3088,10 +3104,9 @@ class PlayerNotifier extends Notifier<PlayerState> {
       isLoading: true,
     );
 
-    // Web never uses multi-source playlists; pause current HTML audio
-    // before loading so track changes cannot leave the first stream running.
-    // Use pause (not stop) — stop() disposes the <audio> element and the
-    // next play() then fails with AbortError. See [_silenceWebAudio].
+    // Web never uses multi-source playlists; mute immediately while the
+    // next source is resolved. The real swap (stop + new <audio>) is in
+    // [_replaceSingleAudioSource] — pause alone leaves the first stream.
     if (AppPlatform.isWeb || !_isGaplessEnabled) {
       _retireGaplessPlaylist();
       await _silenceWebAudio();
@@ -3656,9 +3671,9 @@ class PlayerNotifier extends Notifier<PlayerState> {
     _needsReload = false;
     _playingFromLocalCache = false;
     // Single-source load always replaces any multi-source playlist.
-    // On web, pause immediately so a previous track cannot keep audible
-    // while we resolve the next stream URL. Do not stop() — that disposes
-    // the HTML audio element and races the upcoming play().
+    // On web, pause immediately so a previous track cannot stay audible
+    // while we resolve the next stream URL. stop() happens later in
+    // [_replaceSingleAudioSource] once the new URL is ready.
     _retireGaplessPlaylist();
     await _silenceWebAudio();
     try {
