@@ -255,7 +255,6 @@ class _LibraryTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final owner = library.actor?.displayLabel;
     final subtitle = [
-      library.privacyLevelLabel,
       if (owner != null) owner,
       '${library.uploadsCount} uploads',
       if (library.domain != null) library.domain!,

@@ -367,6 +367,10 @@ class ManageLibrarySerializer(serializers.ModelSerializer):
             "creation_date",
         ]
 
+    def validate_privacy_level(self, value):
+        # Libraries are visible only to their owner. Ignore requested scope.
+        return "me"
+
     def get_uploads_count(self, obj) -> int:
         return getattr(obj, "_uploads_count", int(obj.uploads_count))
 

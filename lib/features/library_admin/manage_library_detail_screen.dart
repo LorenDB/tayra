@@ -44,94 +44,54 @@ class _ManageLibraryDetailScreenState
   Future<void> _edit(ManageLibrary library) async {
     final nameCtrl = TextEditingController(text: library.name);
     final descCtrl = TextEditingController(text: library.description ?? '');
-    var privacy = library.privacyLevel;
-    if (!const ['me', 'instance', 'everyone'].contains(privacy)) {
-      privacy = 'me';
-    }
 
     final saved = await showShellDialog<bool>(
       context: context,
       builder: (context) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return AlertDialog(
-              backgroundColor: AppTheme.surfaceContainerHigh,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-              title: const Text(
-                'Edit library',
-                style: TextStyle(color: AppTheme.onBackground),
-              ),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    TextField(
-                      controller: nameCtrl,
-                      style: const TextStyle(color: AppTheme.onBackground),
-                      decoration: const InputDecoration(
-                        labelText: 'Name',
-                        labelStyle: TextStyle(
-                          color: AppTheme.onBackgroundMuted,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: descCtrl,
-                      style: const TextStyle(color: AppTheme.onBackground),
-                      maxLines: 3,
-                      decoration: const InputDecoration(
-                        labelText: 'Description',
-                        labelStyle: TextStyle(
-                          color: AppTheme.onBackgroundMuted,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    DropdownButtonFormField<String>(
-                      // Controlled by dialog state; `value` is still the right API.
-                      // ignore: deprecated_member_use
-                      value: privacy,
-                      dropdownColor: AppTheme.surfaceContainerHigh,
-                      style: const TextStyle(color: AppTheme.onBackground),
-                      decoration: const InputDecoration(
-                        labelText: 'Privacy',
-                        labelStyle: TextStyle(
-                          color: AppTheme.onBackgroundMuted,
-                        ),
-                      ),
-                      items: const [
-                        DropdownMenuItem(value: 'me', child: Text('Private')),
-                        DropdownMenuItem(
-                          value: 'instance',
-                          child: Text('Instance'),
-                        ),
-                        DropdownMenuItem(
-                          value: 'everyone',
-                          child: Text('Public'),
-                        ),
-                      ],
-                      onChanged: (v) {
-                        if (v != null) setDialogState(() => privacy = v);
-                      },
-                    ),
-                  ],
+        return AlertDialog(
+          backgroundColor: AppTheme.surfaceContainerHigh,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          title: const Text(
+            'Edit library',
+            style: TextStyle(color: AppTheme.onBackground),
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: nameCtrl,
+                  style: const TextStyle(color: AppTheme.onBackground),
+                  decoration: const InputDecoration(
+                    labelText: 'Name',
+                    labelStyle: TextStyle(color: AppTheme.onBackgroundMuted),
+                  ),
                 ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(context).pop(false),
-                  child: const Text('Cancel'),
-                ),
-                TextButton(
-                  onPressed: () => Navigator.of(context).pop(true),
-                  child: const Text('Save'),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: descCtrl,
+                  style: const TextStyle(color: AppTheme.onBackground),
+                  maxLines: 3,
+                  decoration: const InputDecoration(
+                    labelText: 'Description',
+                    labelStyle: TextStyle(color: AppTheme.onBackgroundMuted),
+                  ),
                 ),
               ],
-            );
-          },
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('Save'),
+            ),
+          ],
         );
       },
     );
@@ -150,7 +110,7 @@ class _ManageLibraryDetailScreenState
             widget.uuid,
             name: nameCtrl.text.trim(),
             description: descCtrl.text,
-            privacyLevel: privacy,
+            privacyLevel: 'me',
           );
       ref.invalidate(manageLibraryDetailProvider(widget.uuid));
       ref.invalidate(manageLibraryStatsProvider(widget.uuid));
@@ -320,7 +280,7 @@ class _ManageLibraryDetailScreenState
                   SettingsInfoTile(
                     icon: Icons.visibility_outlined,
                     title: 'Privacy',
-                    subtitle: library.privacyLevelLabel,
+                    subtitle: 'Only you',
                   ),
                   SettingsInfoTile(
                     icon: Icons.person_outline_rounded,

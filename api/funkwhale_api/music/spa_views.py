@@ -34,8 +34,11 @@ def library_track(request, pk, redirect_to_ap):
     except models.Track.DoesNotExist:
         return []
 
+    # Libraries are private. Anonymous HTML must not reveal titles or audio.
     playable_uploads = obj.uploads.playable_by(None).order_by("id")
     upload = playable_uploads.first()
+    if upload is None:
+        return []
 
     if redirect_to_ap:
         raise middleware.ApiRedirect(obj.listen_url)
@@ -125,6 +128,9 @@ def library_album(request, pk, redirect_to_ap):
     except models.Album.DoesNotExist:
         return []
 
+    if not models.Upload.objects.filter(track__album=obj).playable_by(None).exists():
+        return []
+
     album_url = utils.join_url(
         settings.FUNKWHALE_URL,
         utils.spa_reverse("library_album", kwargs={"pk": obj.pk}),
@@ -189,6 +195,16 @@ def library_artist(request, pk, redirect_to_ap):
     except models.Artist.DoesNotExist:
         return []
 
+    if (
+        not models.Upload.objects.filter(
+            Q(track__artist_credit__artist=obj)
+            | Q(track__album__artist_credit__artist=obj)
+        )
+        .playable_by(None)
+        .exists()
+    ):
+        return []
+
     artist_url = utils.join_url(
         settings.FUNKWHALE_URL,
         utils.spa_reverse("library_artist", kwargs={"pk": obj.pk}),
@@ -249,23 +265,17 @@ def library_playlist(request, pk, redirect_to_ap):
         settings.FUNKWHALE_URL,
         utils.spa_reverse("library_playlist", kwargs={"pk": obj.pk}),
     )
-    # Prefer custom playlist cover, else first track album cover
-    playlist_tracks = obj.playlist_tracks.exclude(track__album__attachment_cover=None)
-    playlist_tracks = playlist_tracks.select_related("track__album").order_by("index")
-    first_playlist_track = playlist_tracks.first()
     metas = [
         {"tag": "meta", "property": "og:url", "content": obj_url},
         {"tag": "meta", "property": "og:title", "content": obj.name},
         {"tag": "meta", "property": "og:type", "content": "music.playlist"},
     ]
 
+    # Album art belongs to a private library. Only a cover on the playlist itself
+    # is safe to publish with a public playlist.
     cover_url = None
     if obj.attachment_cover:
         cover_url = obj.attachment_cover.download_url_medium_square_crop
-    elif first_playlist_track:
-        cover_url = (
-            first_playlist_track.track.album.attachment_cover.download_url_medium_square_crop
-        )
     if cover_url:
         metas.append(
             {
@@ -299,7 +309,7 @@ def library_playlist(request, pk, redirect_to_ap):
 
 
 def library_library(request, uuid, redirect_to_ap):
-    queryset = models.Library.objects.filter(uuid=uuid)
+    queryset = models.Library.objects.filter(uuid=uuid).viewable_by(None)
     try:
         obj = queryset.get()
     except models.Library.DoesNotExist:

@@ -274,7 +274,7 @@ def test_playable_by_correct_status(status, expected, factories):
     upload = factories["music.Upload"](
         library__privacy_level="everyone", import_status=status
     )
-    queryset = upload.library.uploads.playable_by(None)
+    queryset = upload.library.uploads.playable_by(upload.library.owner)
     match = upload in list(queryset)
     assert match is expected
 
@@ -293,7 +293,7 @@ def test_playable_by_owner(privacy_level, expected, factories):
 
 
 @pytest.mark.parametrize(
-    "privacy_level,expected", [("me", False), ("instance", True), ("everyone", True)]
+    "privacy_level,expected", [("me", False), ("instance", False), ("everyone", False)]
 )
 def test_playable_by_other_user(privacy_level, expected, factories):
     upload = factories["music.Upload"](
@@ -307,7 +307,7 @@ def test_playable_by_other_user(privacy_level, expected, factories):
 
 
 @pytest.mark.parametrize(
-    "privacy_level,expected", [("me", False), ("instance", False), ("everyone", True)]
+    "privacy_level,expected", [("me", False), ("instance", False), ("everyone", False)]
 )
 def test_playable_by_anonymous(privacy_level, expected, factories):
     upload = factories["music.Upload"](
@@ -333,7 +333,8 @@ def test_playable_by_subscriber(approved, factories):
     )
     queryset = upload.library.uploads.playable_by(user)
     match = upload in list(queryset)
-    expected = approved
+    # Channel subscriptions do not open another user's library.
+    expected = False
     assert match is expected
 
 
@@ -352,7 +353,7 @@ def test_track_playable_by_owner(privacy_level, expected, factories):
 
 
 @pytest.mark.parametrize(
-    "privacy_level,expected", [("me", False), ("instance", True), ("everyone", True)]
+    "privacy_level,expected", [("me", False), ("instance", False), ("everyone", False)]
 )
 def test_track_playable_by_other_user(privacy_level, expected, factories):
     upload = factories["music.Upload"](
@@ -370,7 +371,7 @@ def test_track_playable_by_other_user(privacy_level, expected, factories):
 
 
 @pytest.mark.parametrize(
-    "privacy_level,expected", [("me", False), ("instance", False), ("everyone", True)]
+    "privacy_level,expected", [("me", False), ("instance", False), ("everyone", False)]
 )
 def test_track_playable_by_anonymous(privacy_level, expected, factories):
     upload = factories["music.Upload"](
@@ -400,7 +401,7 @@ def test_album_playable_by_owner(privacy_level, expected, factories):
 
 
 @pytest.mark.parametrize(
-    "privacy_level,expected", [("me", False), ("instance", True), ("everyone", True)]
+    "privacy_level,expected", [("me", False), ("instance", False), ("everyone", False)]
 )
 def test_album_playable_by_other_user(privacy_level, expected, factories):
     upload = factories["music.Upload"](
@@ -418,7 +419,7 @@ def test_album_playable_by_other_user(privacy_level, expected, factories):
 
 
 @pytest.mark.parametrize(
-    "privacy_level,expected", [("me", False), ("instance", False), ("everyone", True)]
+    "privacy_level,expected", [("me", False), ("instance", False), ("everyone", False)]
 )
 def test_album_playable_by_anonymous(privacy_level, expected, factories):
     upload = factories["music.Upload"](
@@ -451,7 +452,7 @@ def test_artist_playable_by_owner(privacy_level, expected, factories):
 
 
 @pytest.mark.parametrize(
-    "privacy_level,expected", [("me", False), ("instance", True), ("everyone", True)]
+    "privacy_level,expected", [("me", False), ("instance", False), ("everyone", False)]
 )
 def test_artist_playable_by_other_user(privacy_level, expected, factories):
     upload = factories["music.Upload"](
@@ -469,7 +470,7 @@ def test_artist_playable_by_other_user(privacy_level, expected, factories):
 
 
 @pytest.mark.parametrize(
-    "privacy_level,expected", [("me", False), ("instance", False), ("everyone", True)]
+    "privacy_level,expected", [("me", False), ("instance", False), ("everyone", False)]
 )
 def test_artist_playable_by_anonymous(privacy_level, expected, factories):
     upload = factories["music.Upload"](
@@ -613,38 +614,38 @@ def test_saving_library_with_privacy_level_updated_flag(
         (
             "me",
             "everyone",
-            {"owner": [0], "subscriber": [0], "other_user": [], None: []},
-            {"owner": [0], "subscriber": [0], "other_user": [0], None: [0]},
+            {"owner": [0], "subscriber": [], "other_user": [], None: []},
+            {"owner": [0], "subscriber": [], "other_user": [], None: []},
         ),
         (
             "me",
             "instance",
-            {"owner": [0], "subscriber": [0], "other_user": [], None: []},
-            {"owner": [0], "subscriber": [0], "other_user": [0], None: []},
+            {"owner": [0], "subscriber": [], "other_user": [], None: []},
+            {"owner": [0], "subscriber": [], "other_user": [], None: []},
         ),
         (
             "instance",
             "me",
-            {"owner": [0], "subscriber": [0], "other_user": [0], None: []},
-            {"owner": [0], "subscriber": [0], "other_user": [], None: []},
+            {"owner": [0], "subscriber": [], "other_user": [], None: []},
+            {"owner": [0], "subscriber": [], "other_user": [], None: []},
         ),
         (
             "instance",
             "everyone",
-            {"owner": [0], "subscriber": [0], "other_user": [0], None: []},
-            {"owner": [0], "subscriber": [0], "other_user": [0], None: [0]},
+            {"owner": [0], "subscriber": [], "other_user": [], None: []},
+            {"owner": [0], "subscriber": [], "other_user": [], None: []},
         ),
         (
             "everyone",
             "me",
-            {"owner": [0], "subscriber": [0], "other_user": [0], None: [0]},
-            {"owner": [0], "subscriber": [0], "other_user": [], None: []},
+            {"owner": [0], "subscriber": [], "other_user": [], None: []},
+            {"owner": [0], "subscriber": [], "other_user": [], None: []},
         ),
         (
             "everyone",
             "instance",
-            {"owner": [0], "subscriber": [0], "other_user": [0], None: [0]},
-            {"owner": [0], "subscriber": [0], "other_user": [0], None: []},
+            {"owner": [0], "subscriber": [], "other_user": [], None: []},
+            {"owner": [0], "subscriber": [], "other_user": [], None: []},
         ),
     ],
 )

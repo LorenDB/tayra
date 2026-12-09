@@ -91,6 +91,12 @@ class ChannelViewSet(
 
     def get_queryset(self):
         queryset = super().get_queryset()
+        # A channel is a library. List and detail are limited to the owner.
+        if self.action in ["list", "retrieve"]:
+            user = self.request.user
+            if not getattr(user, "is_authenticated", False):
+                return queryset.none()
+            queryset = queryset.filter(owner=user)
         if self.action == "retrieve":
             queryset = queryset.annotate(
                 _downloads_count=Sum("artist__artist_credit__tracks__downloads_count")
@@ -165,8 +171,12 @@ class ChannelViewSet(
             # external feed, we redirect to the canonical one
             return http.HttpResponseRedirect(object.rss_url)
 
+        user = request.user
+        if not getattr(user, "is_authenticated", False) or object.owner_id != user.id:
+            raise exceptions.NotFound()
+
         uploads = (
-            object.library.uploads.playable_by(None)
+            object.library.uploads.playable_by(user)
             .prefetch_related(
                 Prefetch(
                     "track",

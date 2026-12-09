@@ -479,13 +479,18 @@ class TrackQuerySet(models.QuerySet):
 
     def playable_by(self, user, include=True):
         if settings.MUSIC_USE_DENORMALIZATION:
-            if user is not None:
-                query = models.Q(user=None) | models.Q(user=user)
-            else:
-                query = models.Q(user=None, internal=False)
-            if not include:
-                query = ~query
-            return self.filter(pk__in=TrackActor.objects.filter(query).values("track"))
+            # TrackActor rows for instance/everyone libraries are stored with
+            # user=None. Scope by library owner so those rows stay visible to
+            # the owner and hidden from everyone else.
+            if user is not None and getattr(user, "is_authenticated", False):
+                owned = TrackActor.objects.filter(upload__library__owner=user)
+                track_ids = owned.values("track")
+                if include:
+                    return self.filter(pk__in=track_ids)
+                return self.exclude(pk__in=track_ids)
+            if include:
+                return self.filter(pk__in=[])
+            return self.all()
         files = Upload.objects.playable_by(user, include)
         matches = self.filter(uploads__in=files).values_list("pk")
         if include:
@@ -1138,23 +1143,16 @@ class LibraryQuerySet(models.QuerySet):
         )
 
     def viewable_by(self, user):
-        from funkwhale_api.audio.models import ChannelSubscription
+        """Libraries are private to their owner.
 
-        if user is None:
-            return self.filter(privacy_level="everyone")
-
-        me_query = models.Q(privacy_level="me", owner=user)
-        instance_query = models.Q(privacy_level="instance")
-        subscribed_channels = ChannelSubscription.objects.filter(
-            user=user, approved=True
-        ).values_list("channel__library", flat=True)
-
-        return self.filter(
-            me_query
-            | instance_query
-            | models.Q(privacy_level="everyone")
-            | models.Q(pk__in=subscribed_channels)
-        )
+        Privacy level and channel subscriptions do not grant access to
+        another user's library.
+        """
+        if user is None or not getattr(user, "is_authenticated", False):
+            # Empty filter, not QuerySet.none(), so this stays valid inside
+            # subqueries used by playable annotations.
+            return self.filter(pk__in=[])
+        return self.filter(owner=user)
 
 
 class Library(models.Model):

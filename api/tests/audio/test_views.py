@@ -50,7 +50,10 @@ def test_channel_create(logged_in_api_client):
 )
 def test_channel_detail(field, factories, logged_in_api_client):
     channel = factories["audio.Channel"](
-        artist__description=None, local=True, artist__with_cover=True
+        artist__description=None,
+        local=True,
+        artist__with_cover=True,
+        owner=logged_in_api_client.user,
     )
 
     url = reverse(
@@ -71,7 +74,9 @@ def test_channel_detail(field, factories, logged_in_api_client):
 
 def test_channel_list(factories, logged_in_api_client):
     channel = factories["audio.Channel"](
-        artist__description=None, artist__with_cover=True
+        artist__description=None,
+        artist__with_cover=True,
+        owner=logged_in_api_client.user,
     )
     setattr(channel.artist, "_tracks_count", 0)
     setattr(channel.artist, "_prefetched_tagged_items", [])
@@ -89,8 +94,8 @@ def test_channel_list(factories, logged_in_api_client):
 
 
 def test_channel_list_opml(factories, logged_in_api_client, now):
-    channel1 = factories["audio.Channel"]()
-    channel2 = factories["audio.Channel"]()
+    channel1 = factories["audio.Channel"](owner=logged_in_api_client.user)
+    channel2 = factories["audio.Channel"](owner=logged_in_api_client.user)
     expected_xml = serializers.get_opml(
         channels=[channel2, channel1], title="Funkwhale channels OPML export", date=now
     )
@@ -236,9 +241,9 @@ def test_subscriptions_all(factories, logged_in_api_client):
     }
 
 
-def test_channel_rss_feed(factories, api_client, preferences):
+def test_channel_rss_feed(factories, logged_in_api_client, preferences):
     preferences["common__api_authentication_required"] = False
-    channel = factories["audio.Channel"](local=True)
+    channel = factories["audio.Channel"](local=True, owner=logged_in_api_client.user)
     upload1 = factories["music.Upload"](library=channel.library, playable=True)
     upload2 = factories["music.Upload"](library=channel.library, playable=True)
 
@@ -248,7 +253,7 @@ def test_channel_rss_feed(factories, api_client, preferences):
 
     url = reverse("api:v1:channels-rss", kwargs={"composite": channel.uuid})
 
-    response = api_client.get(url)
+    response = logged_in_api_client.get(url)
 
     assert response.status_code == 200
     assert response.data == expected
@@ -354,7 +359,7 @@ def test_refresh_channel_when_param_is_true(
     logged_in_api_client,
     queryset_equal_queries,
 ):
-    obj = factories["audio.Channel"]()
+    obj = factories["audio.Channel"](owner=logged_in_api_client.user)
     refetch_obj = mocker.patch(
         "funkwhale_api.music.views.refetch_obj", return_value=obj
     )

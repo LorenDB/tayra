@@ -20,6 +20,9 @@ def channel_detail(query, redirect_to_ap):
     except models.Channel.DoesNotExist:
         return []
 
+    if not obj.library.uploads.all().playable_by(None).exists():
+        return []
+
     obj_url = utils.join_url(
         settings.FUNKWHALE_URL,
         utils.spa_reverse(

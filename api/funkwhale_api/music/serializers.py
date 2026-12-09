@@ -4,6 +4,7 @@ from django import urls
 from django.conf import settings
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
+from django.db.models import Q
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
@@ -339,6 +340,10 @@ class LibraryForOwnerSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ["uuid", "creation_date"]
 
+    def validate_privacy_level(self, value):
+        # Libraries are visible only to their owner. Ignore requested scope.
+        return "me"
+
     def get_uploads_count(self, o) -> int:
         return getattr(o, "_uploads_count", int(o.uploads_count))
 
@@ -617,6 +622,10 @@ class OembedSerializer(serializers.Serializer):
                 raise serializers.ValidationError(
                     "No track matching id {}".format(match.kwargs["pk"])
                 )
+            if not track.uploads.playable_by(None).exists():
+                raise serializers.ValidationError(
+                    "No track matching id {}".format(match.kwargs["pk"])
+                )
             embed_type = "track"
             embed_id = track.pk
             data["title"] = f"{track.title} by {track.get_artist_credit_string}"
@@ -652,6 +661,14 @@ class OembedSerializer(serializers.Serializer):
                 raise serializers.ValidationError(
                     "No album matching id {}".format(match.kwargs["pk"])
                 )
+            if (
+                not models.Upload.objects.filter(track__album=album)
+                .playable_by(None)
+                .exists()
+            ):
+                raise serializers.ValidationError(
+                    "No album matching id {}".format(match.kwargs["pk"])
+                )
             embed_type = "album"
             embed_id = album.pk
             if album.attachment_cover:
@@ -676,6 +693,17 @@ class OembedSerializer(serializers.Serializer):
             try:
                 artist = qs.get()
             except models.Artist.DoesNotExist:
+                raise serializers.ValidationError(
+                    "No artist matching id {}".format(match.kwargs["pk"])
+                )
+            if (
+                not models.Upload.objects.filter(
+                    Q(track__artist_credit__artist=artist)
+                    | Q(track__album__artist_credit__artist=artist)
+                )
+                .playable_by(None)
+                .exists()
+            ):
                 raise serializers.ValidationError(
                     "No artist matching id {}".format(match.kwargs["pk"])
                 )
@@ -714,9 +742,13 @@ class OembedSerializer(serializers.Serializer):
             )
             try:
                 channel = qs.get()
-            except models.Artist.DoesNotExist:
+            except Channel.DoesNotExist:
                 raise serializers.ValidationError(
-                    "No channel matching id {}".format(match.kwargs["uuid"])
+                    "No channel matching id {}".format(match.kwargs.get("uuid"))
+                )
+            if not channel.library.uploads.playable_by(None).exists():
+                raise serializers.ValidationError(
+                    "No channel matching id {}".format(channel.uuid)
                 )
             embed_type = "channel"
             embed_id = channel.uuid
@@ -748,26 +780,11 @@ class OembedSerializer(serializers.Serializer):
                 )
             embed_type = "playlist"
             embed_id = obj.pk
-            playlist_tracks = obj.playlist_tracks.exclude(
-                track__album__attachment_cover=None
-            )
-            playlist_tracks = playlist_tracks.select_related(
-                "track__album__attachment_cover"
-            ).order_by("index")
-            first_playlist_track = playlist_tracks.first()
 
             if obj.attachment_cover:
                 data[
                     "thumbnail_url"
                 ] = obj.attachment_cover.download_url_medium_square_crop
-                data["thumbnail_width"] = 200
-                data["thumbnail_height"] = 200
-            elif first_playlist_track:
-                data[
-                    "thumbnail_url"
-                ] = (
-                    first_playlist_track.track.album.attachment_cover.download_url_medium_square_crop
-                )
                 data["thumbnail_width"] = 200
                 data["thumbnail_height"] = 200
             data["title"] = obj.name

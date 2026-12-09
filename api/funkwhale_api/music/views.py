@@ -98,14 +98,15 @@ class ArtistViewSet(
 
     def get_queryset(self):
         queryset = super().get_queryset()
+        user = utils.get_user_from_request(self.request)
+        if self.action in ["list", "retrieve"]:
+            queryset = queryset.playable_by(user)
         albums = (
             models.Album.objects.with_tracks_count()
             .select_related("attachment_cover")
             .prefetch_related("tracks", "artist_credit__artist")
         )
-        albums = albums.annotate_playable_by_user(
-            utils.get_user_from_request(self.request)
-        )
+        albums = albums.annotate_playable_by_user(user)
         return queryset.prefetch_related(
             Prefetch("artist_credit__albums", queryset=albums),
             "artist_credit",
@@ -154,15 +155,16 @@ class AlbumViewSet(
 
     def get_queryset(self):
         queryset = super().get_queryset()
+        user = utils.get_user_from_request(self.request)
         if self.action in ["destroy"]:
             queryset = queryset.exclude(artist_credit__artist__channel=None).filter(
                 artist_credit__artist__channel__owner=self.request.user
             )
+        elif self.action in ["list", "retrieve"]:
+            queryset = queryset.playable_by(user)
 
         tracks = models.Track.objects.all().prefetch_related("album")
-        tracks = tracks.annotate_playable_by_user(
-            utils.get_user_from_request(self.request)
-        )
+        tracks = tracks.annotate_playable_by_user(user)
         return queryset.prefetch_related(
             Prefetch("tracks", queryset=tracks), TAG_PREFETCH
         )
@@ -207,25 +209,11 @@ class LibraryViewSet(
 
     def get_queryset(self):
         qs = super().get_queryset()
-        # Writes stay owner-only. List and retrieve both use viewable_by so a
-        # known UUID cannot disclose a private library's name or counts.
-        if self.action not in ["retrieve", "list"]:
-            qs = qs.filter(owner=self.request.user)
+        # Reads and writes are limited to libraries this user owns.
+        # Listings with scope=me are narrowed again by ActorScopeFilter.
         if self.action in ["retrieve", "list"]:
-            user = utils.get_user_from_request(self.request)
-            qs = qs.viewable_by(user)
-            # Upload / "my libraries" listings pass scope=me. Apply the owner
-            # filter here so staff/admins (who can view instance and public
-            # libraries) still only see libraries they own.
-            if self.action == "list":
-                scope = (self.request.query_params.get("scope") or "").strip().lower()
-                scopes = {part.strip() for part in scope.split(",") if part.strip()}
-                if "me" in scopes:
-                    if not user:
-                        return qs.none()
-                    qs = qs.filter(owner=user)
-
-        return qs
+            return qs.viewable_by(utils.get_user_from_request(self.request))
+        return qs.filter(owner=self.request.user)
 
     def perform_create(self, serializer):
         serializer.save(owner=self.request.user)
@@ -330,18 +318,19 @@ class TrackViewSet(
 
     def get_queryset(self):
         queryset = super().get_queryset()
+        actor = utils.get_user_from_request(self.request)
         if self.action in ["destroy"]:
             queryset = queryset.exclude(artist_credit__artist__channel=None).filter(
                 artist_credit__artist__channel__owner=self.request.user
             )
+        elif self.action in ["list", "retrieve"]:
+            queryset = queryset.playable_by(actor)
         filter_favorites = self.request.GET.get("favorites", None)
         user = self.request.user
         if user.is_authenticated and filter_favorites == "true":
             queryset = queryset.filter(track_favorites__user=user)
 
-        queryset = queryset.with_playable_uploads(
-            utils.get_user_from_request(self.request)
-        )
+        queryset = queryset.with_playable_uploads(actor)
         return queryset.prefetch_related(TAG_PREFETCH)
 
     def get_serializer_context(self):
@@ -1000,7 +989,7 @@ class Search(views.APIView):
             model=models.Track,
         )
         qs = (
-            models.Track.objects.all()
+            models.Track.objects.playable_by(utils.get_user_from_request(self.request))
             .filter(query_obj)
             .prefetch_related(
                 "artist_credit__artist",
@@ -1021,7 +1010,9 @@ class Search(views.APIView):
             model=models.Album,
         )
         qs = (
-            models.Album.objects.all()
+            models.Album.objects.playable_by(
+                utils.get_user_from_request(self.request)
+            )
             .filter(query_obj)
             .select_related("attachment_cover")
             .prefetch_related("artist_credit__artist")
@@ -1032,7 +1023,9 @@ class Search(views.APIView):
     def get_artists(self, query):
         query_obj = utils.get_fts_query(query, model=models.Artist)
         qs = (
-            models.Artist.objects.all()
+            models.Artist.objects.playable_by(
+                utils.get_user_from_request(self.request)
+            )
             .filter(query_obj)
             .with_albums()
             .prefetch_related("channel")

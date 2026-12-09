@@ -9,6 +9,7 @@ import pytest
 from django.db.models import Prefetch
 from django.urls import reverse
 from django.utils import timezone
+from rest_framework.test import force_authenticate
 
 from funkwhale_api.common import utils
 from funkwhale_api.music import licenses, models, serializers, tasks, views
@@ -20,7 +21,9 @@ DATA_DIR = os.path.dirname(os.path.abspath(__file__))
 
 def test_artist_list_serializer(api_request, factories, logged_in_api_client):
     tags = ["tag1", "tag2"]
+    user = logged_in_api_client.user
     track = factories["music.Upload"](
+        library__owner=user,
         library__privacy_level="everyone",
         import_status="finished",
         track__album__artist__with_cover=True,
@@ -47,18 +50,21 @@ def test_artist_list_serializer(api_request, factories, logged_in_api_client):
 
 def test_album_list_serializer(api_request, factories, logged_in_api_client):
     tags = ["tag1", "tag2"]
+    user = logged_in_api_client.user
     track = factories["music.Upload"](
+        library__owner=user,
         library__privacy_level="everyone",
         import_status="finished",
         track__album__set_tags=tags,
     ).track
     album = track.album
     request = api_request.get("/")
+    force_authenticate(request, user=user)
 
     tracks = models.Track.objects.all().prefetch_related("album")
-    tracks = tracks.annotate_playable_by_user(None)
+    tracks = tracks.annotate_playable_by_user(user)
 
-    qs = album.__class__.objects.with_tracks_count().annotate_playable_by_user(None)
+    qs = album.__class__.objects.with_tracks_count().annotate_playable_by_user(user)
     qs = qs.prefetch_related(Prefetch("tracks", queryset=tracks))
     serializer = serializers.AlbumSerializer(
         qs, many=True, context={"request": request}
@@ -75,13 +81,16 @@ def test_album_list_serializer(api_request, factories, logged_in_api_client):
 
 def test_track_list_serializer(api_request, factories, logged_in_api_client):
     tags = ["tag1", "tag2"]
+    user = logged_in_api_client.user
     track = factories["music.Upload"](
+        library__owner=user,
         library__privacy_level="everyone",
         import_status="finished",
         track__set_tags=tags,
     ).track
     request = api_request.get("/")
-    qs = track.__class__.objects.with_playable_uploads(None)
+    force_authenticate(request, user=user)
+    qs = track.__class__.objects.with_playable_uploads(user)
     serializer = serializers.TrackSerializer(
         qs, many=True, context={"request": request}
     )
@@ -96,9 +105,14 @@ def test_track_list_serializer(api_request, factories, logged_in_api_client):
 
 
 def test_track_list_filter_id(api_request, factories, logged_in_api_client):
+    user = logged_in_api_client.user
     track1 = factories["music.Track"]()
     track2 = factories["music.Track"]()
     factories["music.Track"]()
+    for track in (track1, track2):
+        factories["music.Upload"](
+            track=track, import_status="finished", library__owner=user
+        )
     url = reverse("api:v1:tracks-list")
     response = logged_in_api_client.get(url, {"id[]": [track1.id, track2.id]})
 
@@ -108,69 +122,96 @@ def test_track_list_filter_id(api_request, factories, logged_in_api_client):
     assert response.data["results"][1]["id"] == track1.id
 
 
-@pytest.mark.parametrize("param,expected", [("true", "full"), ("false", "empty")])
+@pytest.mark.parametrize("param,expected", [("true", "full"), ("false", "hidden")])
 def test_artist_view_filter_playable(param, expected, factories, api_request):
+    user = factories["users.User"]()
     artists = {
-        "empty": factories["music.Artist"](),
         "full": factories["music.Upload"](
-            library__privacy_level="everyone", import_status="finished"
+            library__owner=user,
+            library__privacy_level="everyone",
+            import_status="finished",
         ).track.artist,
     }
+    factories["music.Artist"]()
 
     request = api_request.get("/", {"playable": param})
+    force_authenticate(request, user=user)
     view = views.ArtistViewSet()
     view.action_map = {"get": "list"}
-    expected = [artists[expected]]
     view.request = view.initialize_request(request)
     queryset = view.filter_queryset(view.get_queryset())
 
-    assert list(queryset) == expected
+    # The list is already limited to the owner's playable artists, so
+    # playable=false removes those and leaves nothing.
+    if expected == "full":
+        assert list(queryset) == [artists["full"]]
+    else:
+        assert list(queryset) == []
 
 
-@pytest.mark.parametrize("param,expected", [("true", "full"), ("false", "empty")])
+@pytest.mark.parametrize("param,expected", [("true", "full"), ("false", "hidden")])
 def test_album_view_filter_playable(param, expected, factories, api_request):
-    artists = {
-        "empty": factories["music.Album"](),
+    user = factories["users.User"]()
+    albums = {
         "full": factories["music.Upload"](
-            library__privacy_level="everyone", import_status="finished"
+            library__owner=user,
+            library__privacy_level="everyone",
+            import_status="finished",
         ).track.album,
     }
+    factories["music.Album"]()
 
     request = api_request.get("/", {"playable": param})
+    force_authenticate(request, user=user)
     view = views.AlbumViewSet()
     view.action_map = {"get": "list"}
-    expected = [artists[expected]]
     view.request = view.initialize_request(request)
     queryset = view.filter_queryset(view.get_queryset())
 
-    assert list(queryset) == expected
+    if expected == "full":
+        assert list(queryset) == [albums["full"]]
+    else:
+        assert list(queryset) == []
 
 
 @pytest.mark.parametrize(
-    "param", [("I've Got"), ("Français"), ("I've Got Everything : Spoken Word Poetry")]
+    "param", ["Original", "Français", "Everything Spoken Word Poetry"]
 )
 def test_album_view_filter_query(param, factories, api_request):
-    # Test both partial and full search.
-    factories["music.Album"](title="I've Got Nothing : Original Soundtrack")
-    factories["music.Album"](title="I've Got Cake : Remix")
-    factories["music.Album"](title="Français Et Tu")
-    factories["music.Album"](title="I've Got Everything : Spoken Word Poetry")
+    # Partial and full search. Albums are listed only when the requester
+    # owns a playable upload. Apostrophes are stripped before FTS, so the
+    # titles here are words the index can match.
+    user = factories["users.User"]()
+    titles = [
+        "Nothing Original Soundtrack",
+        "Cake Remix",
+        "Français Et Tu",
+        "Everything Spoken Word Poetry",
+    ]
+    for title in titles:
+        album = factories["music.Album"](title=title)
+        factories["music.Upload"](
+            track__album=album, import_status="finished", library__owner=user
+        )
 
     request = api_request.get("/", {"q": param})
+    force_authenticate(request, user=user)
     view = views.AlbumViewSet()
     view.action_map = {"get": "list"}
     view.request = view.initialize_request(request)
-    queryset = view.filter_queryset(view.get_queryset())
+    queryset = list(view.filter_queryset(view.get_queryset()))
 
-    # Loop through our "expected list", and assert some string finds against our param.
-    for val in list(queryset):
+    assert queryset
+    for val in queryset:
         assert val.title.find(param) != -1
 
 
 def test_can_serve_upload(factories, logged_in_api_client, settings, preferences):
     preferences["common__api_authentication_required"] = True
     upload = factories["music.Upload"](
-        library__privacy_level="everyone", import_status="finished"
+        library__owner=logged_in_api_client.user,
+        library__privacy_level="everyone",
+        import_status="finished",
     )
 
     response = logged_in_api_client.get(upload.track.listen_url)
@@ -202,7 +243,7 @@ def test_can_serve_upload_deny_anonymous(factories, settings, api_client, prefer
     ],
 )
 def test_serve_file_in_place(
-    proxy, serve_path, expected, factories, api_client, preferences, settings
+    proxy, serve_path, expected, factories, logged_in_api_client, preferences, settings
 ):
     headers = {"apache2": "X-Sendfile", "nginx": "X-Accel-Redirect"}
     preferences["common__api_authentication_required"] = False
@@ -215,15 +256,16 @@ def test_serve_file_in_place(
         import_status="finished",
         source="file:///app/music/hello/world.mp3",
         library__privacy_level="everyone",
+        library__owner=logged_in_api_client.user,
     )
-    response = api_client.get(upload.track.listen_url)
+    response = logged_in_api_client.get(upload.track.listen_url)
 
     assert response.status_code == 200
     assert response[headers[proxy]] == expected
 
 
 def test_serve_file_in_place_nginx_encode_url(
-    factories, api_client, preferences, settings
+    factories, logged_in_api_client, preferences, settings
 ):
     preferences["common__api_authentication_required"] = False
     settings.PROTECT_FILE_PATH = "/_protected/music"
@@ -235,8 +277,9 @@ def test_serve_file_in_place_nginx_encode_url(
         import_status="finished",
         source="file:///app/music/hello/world%?.mp3",
         library__privacy_level="everyone",
+        library__owner=logged_in_api_client.user,
     )
-    response = api_client.get(upload.track.listen_url)
+    response = logged_in_api_client.get(upload.track.listen_url)
     expected = "/_protected/music/hello/world%25%3F.mp3"
 
     assert response.status_code == 200
@@ -288,13 +331,15 @@ def test_serve_file_in_place_utf8(
     ],
 )
 def test_serve_file_media(
-    proxy, serve_path, expected, factories, api_client, settings, preferences
+    proxy, serve_path, expected, factories, logged_in_api_client, settings, preferences
 ):
     headers = {"apache2": "X-Sendfile", "nginx": "X-Accel-Redirect"}
     preferences["common__api_authentication_required"] = False
 
     upload = factories["music.Upload"](
-        library__privacy_level="everyone", import_status="finished"
+        library__owner=logged_in_api_client.user,
+        library__privacy_level="everyone",
+        import_status="finished",
     )
     settings.MEDIA_ROOT = "/host/media"
     settings.PROTECT_FILE_PATH = "/_protected/music"
@@ -304,21 +349,25 @@ def test_serve_file_media(
     upload.__class__.objects.filter(pk=upload.pk).update(
         audio_file="tracks/hello/world.mp3"
     )
-    response = api_client.get(upload.track.listen_url)
+    response = logged_in_api_client.get(upload.track.listen_url)
 
     assert response.status_code == 200
     assert response[headers[proxy]] == expected
 
 
-def test_serve_updates_access_date(factories, settings, api_client, preferences):
+def test_serve_updates_access_date(
+    factories, settings, logged_in_api_client, preferences
+):
     preferences["common__api_authentication_required"] = False
     upload = factories["music.Upload"](
-        library__privacy_level="everyone", import_status="finished"
+        library__owner=logged_in_api_client.user,
+        library__privacy_level="everyone",
+        import_status="finished",
     )
     now = timezone.now()
     assert upload.accessed_date is None
 
-    response = api_client.get(upload.track.listen_url)
+    response = logged_in_api_client.get(upload.track.listen_url)
     upload.refresh_from_db()
 
     assert response.status_code == 200
@@ -394,10 +443,15 @@ def test_listen_correct_access_download_false(factories, logged_in_api_client):
 def test_listen_explicit_file(factories, logged_in_api_client, mocker, settings):
     mocked_serve = mocker.spy(views, "handle_serve")
     upload1 = factories["music.Upload"](
-        library__privacy_level="everyone", import_status="finished"
+        library__owner=logged_in_api_client.user,
+        library__privacy_level="everyone",
+        import_status="finished",
     )
     upload2 = factories["music.Upload"](
-        library__privacy_level="everyone", track=upload1.track, import_status="finished"
+        library__owner=logged_in_api_client.user,
+        library__privacy_level="everyone",
+        track=upload1.track,
+        import_status="finished",
     )
     url = reverse("api:v1:listen-detail", kwargs={"uuid": upload2.track.uuid})
     response = logged_in_api_client.get(url, {"upload": upload2.uuid})
@@ -419,7 +473,9 @@ def test_listen_explicit_file(factories, logged_in_api_client, mocker, settings)
 def test_stream(factories, logged_in_api_client, mocker, settings):
     mocked_serve = mocker.spy(views, "handle_serve")
     upload = factories["music.Upload"](
-        library__privacy_level="everyone", import_status="finished"
+        library__owner=logged_in_api_client.user,
+        library__privacy_level="everyone",
+        import_status="finished",
     )
     url = (
         reverse("api:v1:stream-detail", kwargs={"uuid": str(upload.track.uuid)})
@@ -445,7 +501,9 @@ def test_stream(factories, logged_in_api_client, mocker, settings):
 def test_listen_no_proxy(factories, logged_in_api_client, settings):
     settings.PROXY_MEDIA = False
     upload = factories["music.Upload"](
-        library__privacy_level="everyone", import_status="finished"
+        library__owner=logged_in_api_client.user,
+        library__privacy_level="everyone",
+        import_status="finished",
     )
     url = reverse("api:v1:listen-detail", kwargs={"uuid": upload.track.uuid})
     response = logged_in_api_client.get(url, {"upload": upload.uuid})
@@ -698,23 +756,8 @@ def test_user_can_list_their_library(factories, logged_in_api_client):
     assert response.data["results"][0]["uuid"] == str(library.uuid)
 
 
-@pytest.mark.parametrize("privacy_level", ["everyone", "instance"])
-def test_user_can_retrieve_another_user_library(
-    privacy_level, factories, logged_in_api_client
-):
-    library = factories["music.Library"](privacy_level=privacy_level)
-
-    url = reverse("api:v1:libraries-detail", kwargs={"uuid": library.uuid})
-    response = logged_in_api_client.get(url)
-
-    assert response.status_code == 200
-    assert response.data["uuid"] == str(library.uuid)
-
-
-def test_user_cannot_retrieve_another_users_private_library(
-    factories, logged_in_api_client
-):
-    library = factories["music.Library"](privacy_level="me")
+def test_user_cannot_retrieve_another_user_library(factories, logged_in_api_client):
+    library = factories["music.Library"]()
 
     url = reverse("api:v1:libraries-detail", kwargs={"uuid": library.uuid})
     response = logged_in_api_client.get(url)
@@ -722,17 +765,16 @@ def test_user_cannot_retrieve_another_users_private_library(
     assert response.status_code == 404
 
 
-def test_user_can_list_public_libraries(factories, api_client, preferences):
+def test_anonymous_cannot_list_libraries(factories, api_client, preferences):
     preferences["common__api_authentication_required"] = False
-    library = factories["music.Library"](privacy_level="everyone")
+    factories["music.Library"](privacy_level="everyone")
     factories["music.Library"](privacy_level="me")
 
     url = reverse("api:v1:libraries-list")
     response = api_client.get(url)
 
     assert response.status_code == 200
-    assert response.data["count"] == 1
-    assert response.data["results"][0]["uuid"] == str(library.uuid)
+    assert response.data["count"] == 0
 
 
 def test_library_list_excludes_channel_library(factories, logged_in_api_client):
@@ -764,7 +806,7 @@ def test_user_cannot_get_other_not_playable_uploads(factories, logged_in_api_cli
     assert response.status_code == 404
 
 
-def test_user_can_get_retrieve_playable_uploads(factories, logged_in_api_client):
+def test_user_cannot_retrieve_another_users_upload(factories, logged_in_api_client):
     upload = factories["music.Upload"](
         import_status="finished", library__privacy_level="everyone"
     )
@@ -772,8 +814,7 @@ def test_user_can_get_retrieve_playable_uploads(factories, logged_in_api_client)
     url = reverse("api:v1:uploads-detail", kwargs={"uuid": upload.uuid})
     response = logged_in_api_client.get(url)
 
-    assert response.status_code == 200
-    assert response.data["uuid"] == str(upload.uuid)
+    assert response.status_code == 404
 
 
 def test_user_cannot_delete_other_users_uploads(factories, logged_in_api_client):
@@ -987,110 +1028,37 @@ def test_detail_license(api_client, preferences):
 
 def test_oembed_track(factories, no_api_auth, api_client, settings):
     settings.FUNKWHALE_URL = "http://test"
-    settings.FUNKWHALE_EMBED_URL = "http://embed"
     track = factories["music.Track"](album__with_cover=True)
     url = reverse("api:v1:oembed")
     track_url = f"https://test.com/library/tracks/{track.pk}"
-    iframe_src = f"http://embed?type=track&id={track.pk}"
-    expected = {
-        "version": "1.0",
-        "type": "rich",
-        "provider_name": settings.APP_NAME,
-        "provider_url": settings.FUNKWHALE_URL,
-        "height": 150,
-        "width": 600,
-        "title": f"{track.title} by {track.artist.name}",
-        "description": track.full_name,
-        "thumbnail_url": utils.full_url(
-            track.album.attachment_cover.file.crop["200x200"].url
-        ),
-        "thumbnail_height": 200,
-        "thumbnail_width": 200,
-        "html": '<iframe width="600" height="150" scrolling="no" frameborder="no" src="{}"></iframe>'.format(
-            iframe_src
-        ),
-        "author_name": track.artist.name,
-        "author_url": utils.full_url(
-            utils.spa_reverse("library_artist", kwargs={"pk": track.artist.pk})
-        ),
-    }
 
     response = api_client.get(url, {"url": track_url, "format": "json"})
 
-    assert response.data == expected
+    assert response.status_code == 400
 
 
 def test_oembed_album(factories, no_api_auth, api_client, settings):
     settings.FUNKWHALE_URL = "http://test"
-    settings.FUNKWHALE_EMBED_URL = "http://embed"
     track = factories["music.Track"](album__with_cover=True)
     album = track.album
     url = reverse("api:v1:oembed")
     album_url = f"https://test.com/library/albums/{album.pk}"
-    iframe_src = f"http://embed?type=album&id={album.pk}"
-    expected = {
-        "version": "1.0",
-        "type": "rich",
-        "provider_name": settings.APP_NAME,
-        "provider_url": settings.FUNKWHALE_URL,
-        "height": 400,
-        "width": 600,
-        "title": f"{album.title} by {album.artist.name}",
-        "description": f"{album.title} by {album.artist.name}",
-        "thumbnail_url": utils.full_url(
-            album.attachment_cover.file.crop["200x200"].url
-        ),
-        "thumbnail_height": 200,
-        "thumbnail_width": 200,
-        "html": '<iframe width="600" height="400" scrolling="no" frameborder="no" src="{}"></iframe>'.format(
-            iframe_src
-        ),
-        "author_name": album.artist.name,
-        "author_url": utils.full_url(
-            utils.spa_reverse("library_artist", kwargs={"pk": album.artist.pk})
-        ),
-    }
 
     response = api_client.get(url, {"url": album_url, "format": "json"})
 
-    assert response.data == expected
+    assert response.status_code == 400
 
 
 def test_oembed_artist(factories, no_api_auth, api_client, settings):
     settings.FUNKWHALE_URL = "http://test"
-    settings.FUNKWHALE_EMBED_URL = "http://embed"
     track = factories["music.Track"](album__with_cover=True)
-    album = track.album
     artist = track.artist
     url = reverse("api:v1:oembed")
     artist_url = f"https://test.com/library/artists/{artist.pk}"
-    iframe_src = f"http://embed?type=artist&id={artist.pk}"
-    expected = {
-        "version": "1.0",
-        "type": "rich",
-        "provider_name": settings.APP_NAME,
-        "provider_url": settings.FUNKWHALE_URL,
-        "height": 400,
-        "width": 600,
-        "title": artist.name,
-        "description": artist.name,
-        "thumbnail_url": utils.full_url(
-            album.attachment_cover.file.crop["200x200"].url
-        ),
-        "thumbnail_height": 200,
-        "thumbnail_width": 200,
-        "html": '<iframe width="600" height="400" scrolling="no" frameborder="no" src="{}"></iframe>'.format(
-            iframe_src
-        ),
-        "author_name": artist.name,
-        "author_url": utils.full_url(
-            utils.spa_reverse("library_artist", kwargs={"pk": artist.pk})
-        ),
-    }
 
     response = api_client.get(url, {"url": artist_url, "format": "json"})
 
-    assert response.data == expected
+    assert response.status_code == 400
 
 
 def test_oembed_playlist(factories, no_api_auth, api_client, settings):
@@ -1113,11 +1081,6 @@ def test_oembed_playlist(factories, no_api_auth, api_client, settings):
         "width": 600,
         "title": playlist.name,
         "description": playlist.name,
-        "thumbnail_url": utils.full_url(
-            track.album.attachment_cover.file.crop["200x200"].url
-        ),
-        "thumbnail_height": 200,
-        "thumbnail_width": 200,
         "html": '<iframe width="600" height="400" scrolling="no" frameborder="no" src="{}"></iframe>'.format(
             iframe_src
         ),
@@ -1149,6 +1112,19 @@ def test_refresh_remote_entity_when_param_is_true(
     queryset_equal_queries,
 ):
     obj = factories[factory_name](mbid=None)
+    user = logged_in_api_client.user
+    if factory_name == "music.Artist":
+        factories["music.Upload"](
+            import_status="finished", library__owner=user, track__artist=obj
+        )
+    elif factory_name == "music.Album":
+        factories["music.Upload"](
+            import_status="finished", library__owner=user, track__album=obj
+        )
+    else:
+        factories["music.Upload"](
+            import_status="finished", library__owner=user, track=obj
+        )
 
     new_mbid = uuid.uuid4()
 
@@ -1173,7 +1149,12 @@ def test_refresh_remote_entity_when_param_is_true(
 def test_artist_list_exclude_channels(
     params, expected, factories, logged_in_api_client
 ):
-    factories["audio.Channel"]()
+    channel = factories["audio.Channel"](owner=logged_in_api_client.user)
+    factories["music.Upload"](
+        library=channel.library,
+        import_status="finished",
+        track__artist=channel.artist,
+    )
 
     url = reverse("api:v1:artists-list")
     response = logged_in_api_client.get(url, params)
@@ -1187,8 +1168,14 @@ def test_artist_list_exclude_channels(
     [({}, 0), ({"include_channels": "false"}, 0), ({"include_channels": "true"}, 1)],
 )
 def test_album_list_exclude_channels(params, expected, factories, logged_in_api_client):
-    channel_artist = factories["audio.Channel"]().artist
-    factories["music.Album"](artist=channel_artist)
+    channel = factories["audio.Channel"](owner=logged_in_api_client.user)
+    album = factories["music.Album"](artist=channel.artist)
+    factories["music.Upload"](
+        library=channel.library,
+        import_status="finished",
+        track__album=album,
+        track__artist=channel.artist,
+    )
 
     url = reverse("api:v1:albums-list")
     response = logged_in_api_client.get(url, params)
@@ -1202,8 +1189,11 @@ def test_album_list_exclude_channels(params, expected, factories, logged_in_api_
     [({}, 0), ({"include_channels": "false"}, 0), ({"include_channels": "true"}, 1)],
 )
 def test_track_list_exclude_channels(params, expected, factories, logged_in_api_client):
-    channel_artist = factories["audio.Channel"]().artist
-    factories["music.Track"](artist=channel_artist)
+    channel = factories["audio.Channel"](owner=logged_in_api_client.user)
+    track = factories["music.Track"](artist=channel.artist)
+    factories["music.Upload"](
+        library=channel.library, import_status="finished", track=track
+    )
 
     url = reverse("api:v1:tracks-list")
     response = logged_in_api_client.get(url, params)
@@ -1243,10 +1233,35 @@ def test_get_upload_audio_metadata(logged_in_api_client, factories):
 
 
 def test_search_get(logged_in_api_client, factories):
+    user = logged_in_api_client.user
     artist = factories["music.Artist"](name="Foo Fighters")
-    album = factories["music.Album"](title="Foo Bar")
-    track = factories["music.Track"](title="Foo Baz")
+    quiet = factories["music.Artist"](name="Quux")
+    album = factories["music.Album"](title="Foo Bar", artist=quiet)
+    track = factories["music.Track"](
+        title="Foo Baz", album__title="Quux Album", album__artist=quiet, artist=quiet
+    )
     tag = factories["tags.Tag"](name="Foo")
+    other = factories["music.Artist"](name="zzz")
+
+    # Playable rows also match track search through the artist or album name.
+    artist_track = factories["music.Upload"](
+        import_status="finished",
+        library__owner=user,
+        track__artist=artist,
+        track__title="zzz",
+        track__album__title="zzz",
+        track__album__artist=other,
+    ).track
+    album_track = factories["music.Upload"](
+        import_status="finished",
+        library__owner=user,
+        track__album=album,
+        track__title="zzz track",
+        track__artist=quiet,
+    ).track
+    factories["music.Upload"](
+        import_status="finished", library__owner=user, track=track
+    )
 
     factories["music.Track"]()
     factories["tags.Tag"]()
@@ -1256,7 +1271,7 @@ def test_search_get(logged_in_api_client, factories):
         {
             "artists": [artist],
             "albums": [album],
-            "tracks": [track],
+            "tracks": [artist_track, track, album_track],
             "tags": [tag],
         }
     ).data
@@ -1268,9 +1283,22 @@ def test_search_get(logged_in_api_client, factories):
 
 
 def test_search_get_fts_advanced(logged_in_api_client, factories):
+    user = logged_in_api_client.user
     artist1 = factories["music.Artist"](name="Foo Bighters")
     artist2 = factories["music.Artist"](name="Bar Fighter")
     factories["music.Artist"]()
+    tracks = []
+    for artist in (artist1, artist2):
+        tracks.append(
+            factories["music.Upload"](
+                import_status="finished",
+                library__owner=user,
+                track__artist=artist,
+                track__title="zzz",
+                track__album__title="zzz",
+                track__album__artist__name="zzz",
+            ).track
+        )
 
     url = reverse("api:v1:search")
     expected = {
@@ -1278,7 +1306,7 @@ def test_search_get_fts_advanced(logged_in_api_client, factories):
             [artist2, artist1], many=True
         ).data,
         "albums": [],
-        "tracks": [],
+        "tracks": serializers.TrackSerializer(tracks, many=True).data,
         "tags": [],
     }
     response = logged_in_api_client.get(url, {"q": '"foo | bar"'})
@@ -1299,10 +1327,24 @@ def test_detail_includes_description_key(
     route, factory_name, logged_in_api_client, factories
 ):
     obj = factories[factory_name]()
+    user = logged_in_api_client.user
+    if factory_name == "music.Artist":
+        factories["music.Upload"](
+            import_status="finished", library__owner=user, track__artist=obj
+        )
+    elif factory_name == "music.Album":
+        factories["music.Upload"](
+            import_status="finished", library__owner=user, track__album=obj
+        )
+    else:
+        factories["music.Upload"](
+            import_status="finished", library__owner=user, track=obj
+        )
     url = reverse(route, kwargs={"pk": obj.pk})
 
     response = logged_in_api_client.get(url)
 
+    assert response.status_code == 200
     assert response.data["description"] is None
 
 
@@ -1412,7 +1454,7 @@ def test_listen_to_track_with_scoped_token(factories, api_client):
     token = users_authentication.generate_scoped_token(
         user_id=user.pk, user_secret=user.secret_key, scopes=["read:libraries"]
     )
-    upload = factories["music.Upload"](playable=True)
+    upload = factories["music.Upload"](playable=True, library__owner=user)
     url = reverse("api:v1:listen-detail", kwargs={"uuid": upload.track.uuid})
     response = api_client.get(url, {"token": token})
 

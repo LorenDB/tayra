@@ -209,7 +209,7 @@ def test_track_delete(factories, superuser_api_client):
 
 
 def test_library_list(factories, superuser_api_client, settings):
-    library = factories["music.Library"]()
+    library = factories["music.Library"](owner=superuser_api_client.user)
     url = reverse("api:v1:manage:library:libraries-list")
     response = superuser_api_client.get(url)
 
@@ -231,7 +231,7 @@ def test_library_list_exclude_channel_libraries(
 
 
 def test_library_detail(factories, superuser_api_client):
-    library = factories["music.Library"]()
+    library = factories["music.Library"](owner=superuser_api_client.user)
     url = reverse(
         "api:v1:manage:library:libraries-detail", kwargs={"uuid": library.uuid}
     )
@@ -242,7 +242,9 @@ def test_library_detail(factories, superuser_api_client):
 
 
 def test_library_update(factories, superuser_api_client):
-    library = factories["music.Library"](privacy_level="everyone")
+    library = factories["music.Library"](
+        owner=superuser_api_client.user, privacy_level="everyone"
+    )
     url = reverse(
         "api:v1:manage:library:libraries-detail", kwargs={"uuid": library.uuid}
     )
@@ -254,7 +256,7 @@ def test_library_update(factories, superuser_api_client):
 
 
 def test_library_detail_stats(factories, superuser_api_client):
-    library = factories["music.Library"]()
+    library = factories["music.Library"](owner=superuser_api_client.user)
     url = reverse(
         "api:v1:manage:library:libraries-stats", kwargs={"uuid": library.uuid}
     )
@@ -272,7 +274,7 @@ def test_library_detail_stats(factories, superuser_api_client):
 
 
 def test_library_delete(factories, superuser_api_client):
-    library = factories["music.Library"]()
+    library = factories["music.Library"](owner=superuser_api_client.user)
     url = reverse(
         "api:v1:manage:library:libraries-detail", kwargs={"uuid": library.uuid}
     )
@@ -282,7 +284,7 @@ def test_library_delete(factories, superuser_api_client):
 
 
 def test_upload_list(factories, superuser_api_client, settings):
-    upload = factories["music.Upload"]()
+    upload = factories["music.Upload"](library__owner=superuser_api_client.user)
     url = reverse("api:v1:manage:library:uploads-list")
     response = superuser_api_client.get(url)
 
@@ -293,7 +295,7 @@ def test_upload_list(factories, superuser_api_client, settings):
 
 
 def test_upload_detail(factories, superuser_api_client):
-    upload = factories["music.Upload"]()
+    upload = factories["music.Upload"](library__owner=superuser_api_client.user)
     url = reverse("api:v1:manage:library:uploads-detail", kwargs={"uuid": upload.uuid})
     response = superuser_api_client.get(url)
 
@@ -302,7 +304,7 @@ def test_upload_detail(factories, superuser_api_client):
 
 
 def test_upload_delete(factories, superuser_api_client):
-    upload = factories["music.Upload"]()
+    upload = factories["music.Upload"](library__owner=superuser_api_client.user)
     url = reverse("api:v1:manage:library:uploads-detail", kwargs={"uuid": upload.uuid})
     response = superuser_api_client.delete(url)
 
@@ -352,7 +354,7 @@ def test_tag_purge(factories, superuser_api_client):
 
 
 def test_channel_list(factories, superuser_api_client, settings):
-    channel = factories["audio.Channel"]()
+    channel = factories["audio.Channel"](owner=superuser_api_client.user)
     url = reverse("api:v1:manage:channels-list")
     response = superuser_api_client.get(url)
 
@@ -363,7 +365,7 @@ def test_channel_list(factories, superuser_api_client, settings):
 
 
 def test_channel_detail(factories, superuser_api_client):
-    channel = factories["audio.Channel"]()
+    channel = factories["audio.Channel"](owner=superuser_api_client.user)
     url = reverse("api:v1:manage:channels-detail", kwargs={"composite": channel.uuid})
     response = superuser_api_client.get(url)
 
@@ -372,7 +374,7 @@ def test_channel_detail(factories, superuser_api_client):
 
 
 def test_channel_delete(factories, superuser_api_client, mocker):
-    channel = factories["audio.Channel"]()
+    channel = factories["audio.Channel"](owner=superuser_api_client.user)
     url = reverse("api:v1:manage:channels-detail", kwargs={"composite": channel.uuid})
     response = superuser_api_client.delete(url)
 
@@ -380,7 +382,7 @@ def test_channel_delete(factories, superuser_api_client, mocker):
 
 
 def test_channel_detail_stats(factories, superuser_api_client):
-    channel = factories["audio.Channel"]()
+    channel = factories["audio.Channel"](owner=superuser_api_client.user)
     url = reverse("api:v1:manage:channels-stats", kwargs={"composite": channel.uuid})
     response = superuser_api_client.get(url)
     expected = {

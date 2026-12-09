@@ -370,14 +370,14 @@ def test_serialize_upload(factories):
 
 
 @pytest.mark.parametrize(
-    "field,before,after",
+    "field,before,after,expected",
     [
-        ("privacy_level", "me", "everyone"),
-        ("name", "Before", "After"),
-        ("description", "Before", "After"),
+        ("privacy_level", "me", "everyone", "me"),
+        ("name", "Before", "After", "After"),
+        ("description", "Before", "After", "After"),
     ],
 )
-def test_update_library(factories, field, before, after):
+def test_update_library(factories, field, before, after, expected):
     library = factories["music.Library"](**{field: before})
 
     serializer = serializers.LibraryForOwnerSerializer(
@@ -387,7 +387,7 @@ def test_update_library(factories, field, before, after):
     serializer.save()
     library.refresh_from_db()
 
-    assert getattr(library, field) == after
+    assert getattr(library, field) == expected
 
 
 def test_upload_with_channel(factories, uploaded_audio_file):

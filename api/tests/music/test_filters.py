@@ -133,7 +133,7 @@ def test_channel_filter_track(factories, queryset_equal_list, mocker, anonymous_
     qs = upload.track.__class__.objects.all()
     filterset = filters.TrackFilter(
         {"channel": channel.uuid, "include_channels": "true"},
-        request=mocker.Mock(user=anonymous_user, actor=None),
+        request=mocker.Mock(user=channel.library.owner, actor=None),
         queryset=qs,
     )
 
@@ -149,7 +149,7 @@ def test_channel_filter_album(factories, queryset_equal_list, mocker, anonymous_
     qs = upload.track.album.__class__.objects.all()
     filterset = filters.AlbumFilter(
         {"channel": channel.uuid, "include_channels": "true"},
-        request=mocker.Mock(user=anonymous_user, actor=None),
+        request=mocker.Mock(user=channel.library.owner, actor=None),
         queryset=qs,
     )
 
@@ -163,7 +163,7 @@ def test_library_filter_track(factories, queryset_equal_list, mocker, anonymous_
     qs = upload.track.__class__.objects.all()
     filterset = filters.TrackFilter(
         {"library": library.uuid},
-        request=mocker.Mock(user=anonymous_user, actor=None),
+        request=mocker.Mock(user=library.owner, actor=None),
         queryset=qs,
     )
 
@@ -177,7 +177,7 @@ def test_library_filter_album(factories, queryset_equal_list, mocker, anonymous_
     qs = upload.track.album.__class__.objects.all()
     filterset = filters.AlbumFilter(
         {"library": library.uuid},
-        request=mocker.Mock(user=anonymous_user, actor=None),
+        request=mocker.Mock(user=library.owner, actor=None),
         queryset=qs,
     )
 
@@ -191,7 +191,7 @@ def test_library_filter_artist(factories, queryset_equal_list, mocker, anonymous
     qs = upload.track.artist.__class__.objects.all()
     filterset = filters.ArtistFilter(
         {"library": library.uuid},
-        request=mocker.Mock(user=anonymous_user, actor=None),
+        request=mocker.Mock(user=library.owner, actor=None),
         queryset=qs,
     )
 

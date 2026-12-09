@@ -239,6 +239,13 @@ class ManageLibraryViewSet(
     filterset_class = filters.ManageLibraryFilterSet
     required_scope = "instance:libraries"
 
+    def get_queryset(self):
+        qs = super().get_queryset()
+        user = self.request.user
+        if not user.is_authenticated:
+            return qs.none()
+        return qs.filter(owner=user)
+
     @extend_schema(operation_id="admin_get_library_stats")
     @rest_decorators.action(methods=["get"], detail=True)
     def stats(self, request, *args, **kwargs):
@@ -298,6 +305,13 @@ class ManageUploadViewSet(
     serializer_class = serializers.ManageUploadSerializer
     filterset_class = filters.ManageUploadFilterSet
     required_scope = "instance:libraries"
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        user = self.request.user
+        if not user.is_authenticated:
+            return qs.none()
+        return qs.filter(library__owner=user)
 
     @rest_decorators.action(methods=["post"], detail=False)
     def action(self, request, *args, **kwargs):
@@ -481,6 +495,13 @@ class ManageChannelViewSet(
     filterset_class = filters.ManageChannelFilterSet
     required_scope = "instance:libraries"
     ordering_fields = ["creation_date", "name"]
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        user = self.request.user
+        if not user.is_authenticated:
+            return qs.none()
+        return qs.filter(library__owner=user)
 
     @extend_schema(operation_id="admin_get_channel_stats")
     @rest_decorators.action(methods=["get"], detail=True)

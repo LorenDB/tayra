@@ -553,7 +553,7 @@ class _LibraryTile extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      '${library.uploadsCount} tracks · ${library.privacyLevelLabel}',
+                      '${library.uploadsCount} tracks',
                       style: const TextStyle(
                         color: AppTheme.onBackgroundSubtle,
                         fontSize: 12,
@@ -1609,7 +1609,6 @@ class _CreateLibraryDialog extends StatefulWidget {
 
 class _CreateLibraryDialogState extends State<_CreateLibraryDialog> {
   final _nameController = TextEditingController();
-  String _privacyLevel = 'me';
 
   @override
   void dispose() {
@@ -1626,47 +1625,15 @@ class _CreateLibraryDialogState extends State<_CreateLibraryDialog> {
         'Create Library',
         style: TextStyle(color: AppTheme.onBackground),
       ),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          TextField(
-            controller: _nameController,
-            autofocus: true,
-            decoration: const InputDecoration(
-              labelText: 'Library name',
-              border: OutlineInputBorder(),
-            ),
-            style: const TextStyle(color: AppTheme.onBackground),
-          ),
-          const SizedBox(height: 16),
-          const Text(
-            'Visibility',
-            style: TextStyle(color: AppTheme.onBackgroundMuted, fontSize: 13),
-          ),
-          const SizedBox(height: 6),
-          _PrivacyRadio(
-            value: 'me',
-            label: 'Private',
-            subtitle: 'Only you',
-            groupValue: _privacyLevel,
-            onChanged: (v) => setState(() => _privacyLevel = v!),
-          ),
-          _PrivacyRadio(
-            value: 'instance',
-            label: 'Instance',
-            subtitle: 'Everyone on your server',
-            groupValue: _privacyLevel,
-            onChanged: (v) => setState(() => _privacyLevel = v!),
-          ),
-          _PrivacyRadio(
-            value: 'everyone',
-            label: 'Public',
-            subtitle: 'Everyone, including other instances',
-            groupValue: _privacyLevel,
-            onChanged: (v) => setState(() => _privacyLevel = v!),
-          ),
-        ],
+      content: TextField(
+        controller: _nameController,
+        autofocus: true,
+        decoration: const InputDecoration(
+          labelText: 'Library name',
+          border: OutlineInputBorder(),
+          helperText: 'Only you can see this library',
+        ),
+        style: const TextStyle(color: AppTheme.onBackground),
       ),
       actions: [
         TextButton(
@@ -1677,7 +1644,7 @@ class _CreateLibraryDialogState extends State<_CreateLibraryDialog> {
           onPressed:
               () => Navigator.of(context).pop({
                 'name': _nameController.text.trim(),
-                'privacy_level': _privacyLevel,
+                'privacy_level': 'me',
               }),
           style: ElevatedButton.styleFrom(
             backgroundColor: AppTheme.primary,
@@ -1686,66 +1653,6 @@ class _CreateLibraryDialogState extends State<_CreateLibraryDialog> {
           child: const Text('Create'),
         ),
       ],
-    );
-  }
-}
-
-class _PrivacyRadio extends StatelessWidget {
-  final String value;
-  final String label;
-  final String subtitle;
-  final String groupValue;
-  final ValueChanged<String?> onChanged;
-
-  const _PrivacyRadio({
-    required this.value,
-    required this.label,
-    required this.subtitle,
-    required this.groupValue,
-    required this.onChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final isSelected = value == groupValue;
-    return InkWell(
-      onTap: () => onChanged(value),
-      borderRadius: BorderRadius.circular(8),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Row(
-          children: [
-            Icon(
-              isSelected
-                  ? Icons.radio_button_checked_rounded
-                  : Icons.radio_button_unchecked_rounded,
-              color:
-                  isSelected ? AppTheme.primary : AppTheme.onBackgroundSubtle,
-              size: 20,
-            ),
-            const SizedBox(width: 10),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  style: const TextStyle(
-                    color: AppTheme.onBackground,
-                    fontSize: 14,
-                  ),
-                ),
-                Text(
-                  subtitle,
-                  style: const TextStyle(
-                    color: AppTheme.onBackgroundMuted,
-                    fontSize: 12,
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
