@@ -383,7 +383,7 @@ class AuthNotifier extends Notifier<AuthState> {
       final prefs = await SharedPreferences.getInstance();
       final serverUrl = prefs.getString(_keyServerUrl);
       if (serverUrl == null) {
-        state = const AuthState();
+        state = state.copyWith(isCheckingAuth: false);
         return;
       }
 
@@ -475,22 +475,29 @@ class AuthNotifier extends Notifier<AuthState> {
       }
 
       if (accessToken != null) {
-        final expiresAtMs = prefs.getInt(_keyAccessTokenExpiresAt);
-        state = AuthState(
-          serverUrl: serverUrl,
-          accessToken: accessToken,
-          refreshTokenValue: refreshToken,
-          clientId: clientId,
-          clientSecret: clientSecret,
-          accessTokenExpiresAt:
-              expiresAtMs != null
-                  ? DateTime.fromMillisecondsSinceEpoch(expiresAtMs)
-                  : null,
-        );
-        // Fire-and-forget: stream auth for web / gapless sources.
-        unawaited(ensureListenToken());
+        // A TOTP or SSO login may already have authenticated this session
+        // while storage was still being read. Do not replace that state
+        // with the older saved tokens.
+        if (!state.isAuthenticated) {
+          final expiresAtMs = prefs.getInt(_keyAccessTokenExpiresAt);
+          state = AuthState(
+            serverUrl: serverUrl,
+            accessToken: accessToken,
+            refreshTokenValue: refreshToken,
+            clientId: clientId,
+            clientSecret: clientSecret,
+            accessTokenExpiresAt:
+                expiresAtMs != null
+                    ? DateTime.fromMillisecondsSinceEpoch(expiresAtMs)
+                    : null,
+          );
+          // Fire-and-forget: stream auth for web / gapless sources.
+          unawaited(ensureListenToken());
+        } else if (state.isCheckingAuth) {
+          state = state.copyWith(isCheckingAuth: false);
+        }
       } else {
-        state = const AuthState();
+        state = state.copyWith(isCheckingAuth: false);
       }
     } catch (e, stack) {
       // A storage read failure is not the same as being logged out.
@@ -502,7 +509,7 @@ class AuthNotifier extends Notifier<AuthState> {
         debugPrint('AuthNotifier: error loading saved auth: $e\n$stack');
         return true;
       }());
-      state = const AuthState();
+      state = state.copyWith(isCheckingAuth: false);
     }
   }
 

@@ -288,6 +288,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                     .cancelTotpChallenge();
                                 setState(() {
                                   _step = 0;
+                                  _ssoOob = false;
                                   _totpController.clear();
                                 });
                               },
@@ -731,7 +732,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         .completeTotpLogin(totpCode: code);
     if (!mounted) return;
     if (ok) {
-      Analytics.track('login_password_success');
+      Analytics.track(
+        (_ssoOob || _ssoHandoff == _SsoHandoff.loopback)
+            ? 'login_sso_success'
+            : 'login_password_success',
+      );
     }
   }
 
@@ -868,7 +873,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       _step = 1;
       _ssoHandoff = _SsoHandoff.loopback;
     });
-    await ref
+    final ok = await ref
         .read(authStateProvider.notifier)
         .completeOidcLogin(
           code: code,
@@ -877,6 +882,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         );
     unawaited(server.close());
     if (identical(_loopbackServer, server)) _loopbackServer = null;
+    if (!mounted) return;
+    if (!ok && ref.read(authStateProvider).needsTotp) {
+      setState(() {
+        _step = 2;
+        _totpController.clear();
+      });
+    }
   }
 
   String _webSsoCallbackUrl() {
@@ -897,7 +909,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     if (_ssoOob) {
       final server = _currentServer();
       if (server.isEmpty) return;
-      await ref
+      final ok = await ref
           .read(authStateProvider.notifier)
           .completeOidcLogin(
             serverUrl: server,
@@ -908,6 +920,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             clientState: _ssoClientState,
             allowRestore: true,
           );
+      if (!mounted) return;
+      if (!ok && ref.read(authStateProvider).needsTotp) {
+        setState(() {
+          _step = 2;
+          _totpController.clear();
+        });
+      }
       return;
     }
     await ref
